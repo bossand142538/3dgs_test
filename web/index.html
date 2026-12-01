@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f5f5">
+  <link rel="icon" href="/favicon.png">
+  <title>Splat Studio · สร้างฉาก 3 มิติ</title>
+  <link rel="stylesheet" href="./studio.css">
+  <script>if (new URLSearchParams(location.search).has("scene")) location.replace("./viewer.html" + location.search + location.hash);</script>
+</head>
+<body>
+  <header><div class="bar wrap">
+    <a href="./" class="brand"><span class="mark" aria-hidden="true"></span>Splat Studio</a>
+    <nav aria-label="เมนูหลัก"><a href="#jobs">งานของฉัน</a><a href="#examples">ฉากตัวอย่าง</a></nav>
+  </div></header>
+  <main class="wrap">
+    <h1>สร้างฉาก 3 มิติ</h1>
+    <p class="intro">เปลี่ยนวิดีโอที่ถ่ายรอบวัตถุหรือสถานที่ให้เป็นโมเดลที่หมุนดูได้</p>
+    <div class="workspace">
+      <section class="import card" aria-labelledby="import-title">
+        <h2 id="import-title">นำเข้าวิดีโอ</h2>
+        <input id="file" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv" hidden>
+        <div id="dropzone">
+          <div id="empty">
+            <span class="film" aria-hidden="true">▶</span>
+            <strong>ลากวิดีโอมาวางที่นี่</strong>
+            <button id="choose" type="button">เลือกไฟล์จากเครื่อง</button>
+          </div>
+          <div id="selected" hidden>
+            <video id="clip" controls playsinline preload="metadata" aria-label="วิดีโอที่เลือก"></video>
+            <div class="file-details"><span><b id="filename"></b><small id="filemeta"></small></span><button id="change" type="button">เปลี่ยนไฟล์</button></div>
+          </div>
+        </div>
+        <p class="formats">MP4, MOV, M4V, WebM, MKV · ไม่เกิน 1 GiB และ 2 นาที</p>
+        <p id="feedback" role="status" hidden></p>
+        <progress id="upload-progress" aria-label="ความคืบหน้าการนำเข้า" max="100" hidden></progress>
+        <div class="submit-row"><span>ประมวลผลบนเครื่องนี้</span><button id="submit" class="primary" disabled>สร้างโมเดล 3 มิติ</button></div>
+      </section>
+      <aside class="guide card">
+        <div class="guide-photo"><img src="/scene/views/frame_00091.webp" alt="ตัวอย่างเฟรมเก้าอี้ที่ถ่ายให้เห็นทั้งวัตถุและบริเวณรอบข้าง"><span aria-hidden="true" class="corners"></span></div>
+        <div class="guide-text"><h2>ถ่ายอย่างไรให้ขึ้นรูปได้ดี</h2>
+        <p>เดินวนรอบวัตถุช้า ๆ โดยให้วัตถุอยู่ในเฟรมตลอด ให้แต่ละมุมเห็นรายละเอียดซ้อนกัน</p>
+        <p>เลือกฉากที่มีแสงสม่ำเสมอ หลีกเลี่ยงกระจก วัตถุเคลื่อนไหว และการซูมระหว่างถ่าย</p></div>
+      </aside>
+    </div>
+    <section id="jobs" class="section" aria-labelledby="jobs-title"><h2 id="jobs-title" tabindex="-1">งานของฉัน</h2><p id="job-notice" role="status">กำลังโหลดรายการงาน…</p><div id="job-list"></div></section>
+    <section id="examples" class="section" aria-labelledby="examples-title"><h2 id="examples-title">ฉากตัวอย่าง</h2>
+      <div class="samples">
+        <a href="./viewer.html"><img loading="lazy" src="/scene/views/frame_00091.webp" alt=""><b>เก้าอี้สำนักงาน</b></a>
+        <a href="./viewer.html?scene=20261115_210343"><img loading="lazy" src="/scene/20261115_210343/views/frame_00056.webp" alt=""><b>แก้วบนโต๊ะ</b></a>
+        <a href="./viewer.html?scene=20261115_212556"><img loading="lazy" src="/scene/20261115_212556/views/frame_00032.webp" alt=""><b>ป้ายไฟในร้าน</b></a>
+        <a href="./viewer.html?scene=20261115_214535"><img loading="lazy" src="/scene/20261115_214535/views/frame_00034.webp" alt=""><b>ภาพบุคคลในร้าน</b></a>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./studio.js"></script>
+</body>
+</html>

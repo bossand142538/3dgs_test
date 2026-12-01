@@ -1,0 +1,159 @@
+diff --git a/scripts/test/scanner_points_training_utils.py b/scripts/test/scanner_points_training_utils.py
+index 90b2b04..c97211a 100644
+--- a/scripts/test/scanner_points_training_utils.py
++++ b/scripts/test/scanner_points_training_utils.py
+@@ -1123,9 +1123,12 @@ def render_sh_model(
+ 
+ def local_average(image: mx.array, window_size: int) -> mx.array:
+     channels = int(image.shape[-1])
+-    weight = mx.ones((channels, window_size, window_size, 1), dtype=image.dtype)
+-    weight = weight / float(window_size * window_size)
+-    return mx.conv2d(image, weight, padding=window_size // 2, groups=channels)
++    # A uniform square SSIM window is separable. Each pass uses zero padding
++    # along its filtered axis, matching the original 2D convolution.
++    weight = mx.full((channels, 1, window_size, 1), 1.0 / window_size, dtype=image.dtype)
++    padding = window_size // 2
++    horizontal = mx.conv2d(image, weight, padding=(0, padding), groups=channels)
++    return mx.conv2d(horizontal, weight.transpose(0, 2, 1, 3), padding=(padding, 0), groups=channels)
+ 
+ 
+ def ssim_index(image: mx.array, target: mx.array, window_size: int) -> mx.array:
+diff --git a/scripts/test/train_360_points_multiview_3dgs_mlx.py b/scripts/test/train_360_points_multiview_3dgs_mlx.py
+index d6a3238..1a79663 100644
+--- a/scripts/test/train_360_points_multiview_3dgs_mlx.py
++++ b/scripts/test/train_360_points_multiview_3dgs_mlx.py
+@@ -84,6 +84,18 @@ def init_sh_model_from_points(
+     )
+ 
+ 
++def load_sh_checkpoint(path: Path, max_sh_degree: int) -> ScannerPointsSHModel:
++    with np.load(path) as checkpoint:
++        summary = json.loads(str(checkpoint["summary_json"]))
++        if summary["normalize_world_space"]:
++            raise ValueError("The checkpoint must use the original COLMAP coordinates.")
++        if str(checkpoint["color_mode"]) != "sh" or int(checkpoint["active_sh_degree"]) != max_sh_degree:
++            raise ValueError("The checkpoint must have the requested spherical harmonics degree enabled.")
++        keys = ["means", "quats_wxyz", "log_scales", "features_dc", "features_rest", "opacity_logits"]
++        tensors = [mx.array(checkpoint[key], dtype=mx.float32) for key in keys]
++    return ScannerPointsSHModel.from_arrays(*tensors)
++
++
+ def knn_log_scales_from_points(points: np.ndarray, init_scale: float = 1.0) -> np.ndarray:
+     points = np.asarray(points, dtype=np.float32)
+     if points.ndim != 2 or points.shape[1] != 3 or points.shape[0] == 0:
+@@ -132,6 +144,7 @@ def render_loss_stats(
+     sh_degree: int,
+     ssim_lambda: float,
+     ssim_window_size: int,
++    keep_image: bool,
+ ) -> dict:
+     viewmats, ks = camera_batch_arrays([camera], [0])
+     viewspace_points = mx.zeros((1, 1, model.means.shape[1], 2), dtype=mx.float32)
+@@ -154,7 +167,7 @@ def render_loss_stats(
+         "psnr": float(-10.0 * np.log10(max(mse_value, 1.0e-12))),
+         "visible_gaussians": int(np.count_nonzero(np.any(radii > 0, axis=-1))),
+         "intersections": int(flatten_ids.shape[0]),
+-        "image": np.asarray(render["render_colors"][0], dtype=np.float32),
++        **({"image": np.asarray(render["render_colors"][0], dtype=np.float32)} if keep_image else {}),
+     }
+ 
+ 
+@@ -168,9 +181,10 @@ def evaluate_frames(
+     sh_degree: int,
+     ssim_lambda: float,
+     ssim_window_size: int,
++    keep_images: bool = True,
+ ) -> list[dict]:
+     return [
+-        render_loss_stats(model, camera, target, width, height, tile_size, sh_degree, ssim_lambda, ssim_window_size)
++        render_loss_stats(model, camera, target, width, height, tile_size, sh_degree, ssim_lambda, ssim_window_size, keep_images)
+         for camera, target in zip(cameras, targets, strict=True)
+     ]
+ 
+@@ -210,6 +224,8 @@ def parse_args() -> argparse.Namespace:
+     parser.add_argument("--out-dir", type=Path, default=Path("outputs/360_garden_train"))
+     parser.add_argument("--out-spz", type=Path, default=None)
+     parser.add_argument("--out-model-npz", type=Path, default=None)
++    parser.add_argument("--init-model-npz", type=Path, default=None)
++    parser.add_argument("--write-train-comparisons", action=argparse.BooleanOptionalAction, default=True)
+     parser.add_argument("--data-factor", type=int, default=4)
+     parser.add_argument("--test-every", type=int, default=8)
+     parser.add_argument("--normalize-world-space", action=argparse.BooleanOptionalAction, default=True)
+@@ -358,7 +374,13 @@ def main() -> None:
+         f"gaussians={points.shape[0]} sh_degree={args.sh_degree} "
+         f"opacity={args.opacity}"
+     )
+-    model = init_sh_model_from_points(points, colors, log_scales, args.opacity, args.sh_degree)
++    if args.init_model_npz is not None:
++        if args.normalize_world_space:
++            raise ValueError("Use --no-normalize-world-space with a COLMAP checkpoint.")
++        model = load_sh_checkpoint(args.init_model_npz, args.sh_degree)
++        log(f"loaded checkpoint {args.init_model_npz} with {model.means.shape[1]} Gaussians")
++    else:
++        model = init_sh_model_from_points(points, colors, log_scales, args.opacity, args.sh_degree)
+     strategy_config = ScannerDefaultStrategyConfig(
+         enabled=args.refine_enabled,
+         prune_opa=args.refine_prune_opa,
+@@ -378,12 +400,12 @@ def main() -> None:
+         revised_opacity=False,
+     )
+     strategy = ScannerDefaultStrategyRuntime(strategy_config, initial_gaussians=model.means.shape[1])
+-    initial_active_sh_degree = gsplat_active_sh_degree(0, args.sh_degree, args.sh_degree_interval)
++    initial_active_sh_degree = args.sh_degree if args.init_model_npz else 0
+     active_sh_degree = initial_active_sh_degree
+     sh_degree_events = [{"step": 0, "active_sh_degree": int(active_sh_degree)}]
+ 
+     log(f"running initial evaluation frames={len(cameras)} eval_frames={len(eval_cameras)}")
+-    initial_stats = evaluate_frames(model, cameras, targets, width, height, args.tile_size, active_sh_degree, args.ssim_lambda, args.ssim_window_size)
++    initial_stats = evaluate_frames(model, cameras, targets, width, height, args.tile_size, active_sh_degree, args.ssim_lambda, args.ssim_window_size, args.write_train_comparisons)
+     eval_initial_stats = evaluate_frames(model, eval_cameras, eval_targets, width, height, args.tile_size, active_sh_degree, args.ssim_lambda, args.ssim_window_size) if eval_cameras else []
+     initial_mean_loss = mean_loss(initial_stats)
+     log(f"initial evaluation complete initial_mean_loss={initial_mean_loss:.8f}")
+@@ -459,7 +481,7 @@ def main() -> None:
+             for schedule in lr_schedules.values():
+                 schedule["history"].append({"step": int(step), "lr": float(schedule["latest"])})
+ 
+-        next_active_sh_degree = gsplat_active_sh_degree(step, args.sh_degree, args.sh_degree_interval)
++        next_active_sh_degree = args.sh_degree if args.init_model_npz else gsplat_active_sh_degree(step, args.sh_degree, args.sh_degree_interval)
+         if next_active_sh_degree != active_sh_degree:
+             active_sh_degree = next_active_sh_degree
+             sh_degree_events.append({"step": int(step), "active_sh_degree": int(active_sh_degree)})
+@@ -514,13 +536,14 @@ def main() -> None:
+             log(f"wrote step image step={step} path={out_path}")
+ 
+     log(f"running final evaluation frames={len(cameras)} eval_frames={len(eval_cameras)}")
+-    final_stats = evaluate_frames(model, cameras, targets, width, height, args.tile_size, active_sh_degree, args.ssim_lambda, args.ssim_window_size)
++    final_stats = evaluate_frames(model, cameras, targets, width, height, args.tile_size, active_sh_degree, args.ssim_lambda, args.ssim_window_size, args.write_train_comparisons)
+     eval_final_stats = evaluate_frames(model, eval_cameras, eval_targets, width, height, args.tile_size, active_sh_degree, args.ssim_lambda, args.ssim_window_size) if eval_cameras else []
+     final_mean_loss = mean_loss(final_stats)
+ 
+-    for initial, final, target in zip(initial_stats, final_stats, targets, strict=True):
+-        frame_index = final["frame_index"]
+-        write_png(args.out_dir / f"compare_frame_{frame_index:05d}.png", image_to_u8(concat_compare(np.asarray(target[0]), initial["image"], final["image"])))
++    if args.write_train_comparisons:
++        for initial, final, target in zip(initial_stats, final_stats, targets, strict=True):
++            frame_index = final["frame_index"]
++            write_png(args.out_dir / f"compare_frame_{frame_index:05d}.png", image_to_u8(concat_compare(np.asarray(target[0]), initial["image"], final["image"])))
+     for initial, final, target in zip(eval_initial_stats, eval_final_stats, eval_targets, strict=True):
+         frame_index = final["frame_index"]
+         write_png(args.out_dir / f"compare_eval_frame_{frame_index:05d}.png", image_to_u8(concat_compare(np.asarray(target[0]), initial["image"], final["image"])))
+@@ -597,6 +620,10 @@ def main() -> None:
+         "scene_scale": float(scene.scene_scale),
+         "resolved_scene_scale": float(resolved_scene_scale),
+         "initialization": {
++            "type": "checkpoint",
++            "path": str(args.init_model_npz),
++            "initial_gaussians": strategy.initial_gaussians,
++        } if args.init_model_npz else {
+             "type": "sfm",
+             "scale_rule": "average distance to 3 nearest neighbors times init_scale",
+             "init_scale": float(args.init_scale),
+@@ -632,7 +659,7 @@ def main() -> None:
+         "color_mode": "spherical_harmonics",
+         "active_sh_degree_final": int(active_sh_degree),
+         "sh_degree_schedule": {
+-            "start": 0,
++            "start": int(initial_active_sh_degree),
+             "target": int(args.sh_degree),
+             "interval": int(args.sh_degree_interval),
+             "formula": "min(step // sh_degree_interval, sh_degree)",

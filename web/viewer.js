@@ -1,0 +1,374 @@
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+import { Color, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const byId = (id) => document.getElementById(id);
+const viewport = byId("viewport");
+const status = byId("status");
+const notice = byId("notice");
+const noticeText = byId("notice-text");
+const progress = byId("load-progress");
+const reset = byId("reset");
+const orbit = byId("orbit");
+const fullscreen = byId("fullscreen");
+const poster = byId("poster");
+const reload = byId("reload");
+const modelPicker = byId("model-picker");
+const download = byId("download");
+const downloadGlb = byId("download-glb");
+const number = new Intl.NumberFormat("en-US");
+
+const requestedScene = new URLSearchParams(window.location.search).get("scene");
+const sceneId = requestedScene && /^[A-Za-z0-9_-]{1,64}$/.test(requestedScene) ? requestedScene : null;
+const job = new URLSearchParams(location.search).get("job");
+const jobId = /^[0-9a-f-]{36}$/.test(job || "") ? job : null;
+const sceneRoot = new URL(jobId ? `/api/jobs/${jobId}/scene/` : `${import.meta.env.BASE_URL}scene/${sceneId ? `${sceneId}/` : ""}`, window.location.origin);
+const asset = (file) => new URL(file, sceneRoot).href;
+
+byId("pipeline-link").hidden = Boolean(sceneId || jobId);
+
+function updateStatus(label, state) {
+  status.textContent = label;
+  status.dataset.state = state;
+}
+
+function showMessage(message) {
+  noticeText.textContent = message;
+  notice.hidden = false;
+}
+
+function timestamp(seconds) {
+  const mins = Math.floor(seconds / 60);
+  const secs = (seconds % 60).toFixed(1).padStart(4, "0");
+  return `${mins}:${secs}`;
+}
+
+function showStats(meta) {
+  const { video, stats } = meta;
+  const title = meta.title || "เก้าอี้สำนักงาน";
+  document.title = `${title} · Splat Studio`;
+  byId("scene-title").textContent = title;
+  byId("source-filename").textContent = video.name || "input.mp4";
+  byId("video-name").textContent = video.name || "input.mp4";
+  byId("video-info").textContent = `${video.width} × ${video.height} · ${video.duration.toFixed(1)} วินาที`;
+  byId("frames").textContent = `${number.format(stats.frames)} / ${number.format(stats.sampledFrames)}`;
+  byId("points").textContent = number.format(stats.points);
+  byId("error").textContent = `${stats.reprojectionError.toFixed(2)} px`;
+}
+
+function modelOptions(meta) {
+  if (meta.models) return meta.models;
+  if (!meta.model) return [];
+  const { splats, steps, engine } = meta.stats;
+  return [{
+    id: "540p", width: 960, height: 540, splats, steps, engine,
+    model: meta.model, download: meta.download, rotation: meta.modelRotation,
+  }];
+}
+
+function showModelStats(model, evalFrames) {
+  byId("resolution").textContent = `${model.width} × ${model.height}`;
+  byId("splats").textContent = number.format(model.splats);
+  byId("steps-label").textContent = (jobId || model.id === "540p") ? "รอบเทรน" : "รอบเทรนเพิ่ม";
+  byId("steps").textContent = number.format(model.steps);
+  byId("engine").textContent = model.engine;
+  byId("quality").hidden = !Number.isFinite(model.evalPsnr);
+  if (!byId("quality").hidden) {
+    byId("quality-label").title = `วัดจาก ${evalFrames} เฟรมที่กันไว้ เทียบทั้งสองโมเดลที่ 1920 × 1080`;
+    byId("psnr").textContent = `${model.evalPsnr.toFixed(2)} dB`;
+  }
+  const filename = model.download || model.model;
+  download.href = asset(filename);
+  download.download = filename;
+  download.classList.toggle("button-secondary", Boolean(model.glb));
+  download.lastChild.textContent = model.glb ? " PLY" : " ดาวน์โหลด PLY";
+  download.hidden = false;
+  downloadGlb.hidden = !model.glb;
+  if (model.glb) {
+    downloadGlb.href = asset(model.glb);
+    downloadGlb.download = model.glb;
+  }
+}
+
+function renderTimeline(shots) {
+  const strip = byId("views");
+  return new Map(shots.map((shot) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "shot";
+    button.disabled = true;
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-label", `มุมกล้อง ${timestamp(shot.time)}`);
+
+    const image = document.createElement("img");
+    image.src = asset(shot.image);
+    image.alt = "";
+    const label = document.createElement("span");
+    label.textContent = timestamp(shot.time);
+    button.append(image, label);
+    strip.append(button);
+    return [shot.name, button];
+  }));
+}
+
+async function readMetadata() {
+  const response = await fetch(asset("scene.json"), { cache: "no-store" });
+  if (!response.ok) throw new Error(`Scene metadata returned HTTP ${response.status}`);
+  return response.json();
+}
+
+async function start() {
+  const meta = await readMetadata();
+  const variants = modelOptions(meta);
+  const home = meta.shots.find((shot) => shot.name === meta.homeView);
+  const shots = renderTimeline(meta.shots);
+  showStats(meta);
+  poster.src = asset(home.image);
+  poster.hidden = false;
+
+  if (!variants.length) {
+    updateStatus("กำลังเทรนโมเดล", "loading");
+    showMessage("ภาพนี้มาจากวิดีโอ  โมเดล 3 มิติกำลังประมวลผล");
+    reload.hidden = false;
+    async function checkForModel() {
+      const latest = await readMetadata().catch(() => null);
+      if (latest && modelOptions(latest).length) window.location.reload();
+      else setTimeout(checkForModel, 5000);
+    }
+    setTimeout(checkForModel, 5000);
+    return;
+  }
+
+  showModelStats(variants.find((item) => item.id === meta.defaultModel) || variants[0], meta.evalFrames);
+  const renderer = new WebGLRenderer({ alpha: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  const sceneBackground = new Color("#181d1c");
+  const isolatedBackground = new Color("#888d81");
+  renderer.setClearColor(sceneBackground, 1);
+  renderer.domElement.setAttribute("aria-label", `โมเดล 3 มิติแบบโต้ตอบ · ${meta.title || "เก้าอี้สำนักงาน"}`);
+  renderer.domElement.hidden = true;
+  viewport.prepend(renderer.domElement);
+
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(55, 1, meta.radius * 0.006, meta.radius * 50);
+  camera.up.fromArray(meta.up);
+  camera.position.fromArray(home.position);
+  const focus = new Vector3().fromArray(meta.focus);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.fromArray(home.target);
+  controls.cursor.copy(focus);
+  controls.minDistance = meta.radius * 0.22;
+  controls.maxDistance = meta.radius * 2.4;
+  controls.maxTargetRadius = meta.radius * 1.25;
+  controls.rotateSpeed = 0.7;
+  controls.enableDamping = true;
+  controls.autoRotateSpeed = 0.8;
+  controls.enabled = false;
+
+  let pending = false;
+  let ready = false;
+  let currentShot = home;
+  let previousTime = 0;
+  function requestRender() {
+    if (!ready || pending) return;
+    pending = true;
+    requestAnimationFrame((time) => {
+      pending = false;
+      const delta = Math.min((time - previousTime) / 1000, 0.05);
+      previousTime = time;
+      controls.update(delta);
+      renderer.render(scene, camera);
+      if (controls.autoRotate) requestRender();
+    });
+  }
+
+  const spark = new SparkRenderer({ renderer, onDirty: requestRender, accumExtSplats: true });
+  scene.add(spark);
+
+  function select(name) {
+    for (const [shotName, button] of shots) {
+      button.setAttribute("aria-pressed", String(shotName === name));
+    }
+  }
+
+  function spin(enabled) {
+    controls.autoRotate = enabled;
+    orbit.setAttribute("aria-pressed", String(enabled));
+    if (enabled) {
+      controls.target.copy(focus);
+      select();
+    }
+    requestRender();
+  }
+
+  function resize() {
+    const { clientWidth: w, clientHeight: h } = viewport;
+    if (!w || !h) return;
+    camera.aspect = w / h;
+    // Preserve the vertical capture angle, widening it slightly on narrow screens.
+    const framing = Math.max(1, Math.sqrt(currentShot.imageAspect / camera.aspect));
+    camera.fov = Math.min(75, currentShot.fov * framing);
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    requestRender();
+  }
+
+  function goToShot(shot) {
+    spin(false);
+    currentShot = shot;
+    camera.position.fromArray(shot.position);
+    controls.target.fromArray(shot.target);
+    // Clear residual damping immediately when jumping between recorded cameras.
+    controls.enableDamping = false;
+    controls.update();
+    camera.position.fromArray(shot.position);
+    controls.target.fromArray(shot.target);
+    controls.update();
+    controls.enableDamping = true;
+    select(shot.name);
+    resize();
+  }
+
+  const modelCache = new Map();
+  const modelButtons = new Map();
+  let activeModel;
+  let latestRequest = 0;
+
+  function loadModel(variant) {
+    if (modelCache.has(variant.id)) return modelCache.get(variant.id);
+    const mesh = new SplatMesh({
+      url: asset(variant.model),
+      extSplats: true,
+      raycastable: false,
+      onProgress(event) {
+        if (ready || !event.lengthComputable || event.total <= 0) return;
+        progress.hidden = false;
+        progress.max = event.total;
+        progress.value = event.loaded;
+        if (event.loaded === event.total) showMessage("กำลังเปิดโมเดล 3 มิติ…");
+      },
+    });
+    const loaded = mesh.initialized.then(() => {
+      if (mesh.numSplats !== variant.splats) throw new Error(`Unexpected splat count for ${variant.id}`);
+      if (variant.rotation) mesh.quaternion.fromArray(variant.rotation);
+      return mesh;
+    }).catch((error) => {
+      modelCache.delete(variant.id);
+      mesh.dispose();
+      throw error;
+    });
+    modelCache.set(variant.id, loaded);
+    return loaded;
+  }
+
+  async function activateModel(variant) {
+    const request = ++latestRequest;
+    if (activeModel?.id === variant.id) {
+      updateStatus("พร้อมสำรวจ", "ready");
+      return;
+    }
+    if (ready) spin(false);
+    const label = variant.label || variant.id;
+    updateStatus(`กำลังโหลด ${label}`, "loading");
+    try {
+      const mesh = await loadModel(variant);
+      if (request !== latestRequest) return;
+      if (activeModel) scene.remove(activeModel.mesh);
+      scene.add(mesh);
+      activeModel = { id: variant.id, mesh };
+      renderer.setClearColor(variant.isolated ? isolatedBackground : sceneBackground, 1);
+      for (const [id, button] of modelButtons) {
+        button.setAttribute("aria-pressed", String(id === variant.id));
+      }
+      showModelStats(variant, meta.evalFrames);
+      updateStatus("พร้อมสำรวจ", "ready");
+      requestRender();
+    } catch (error) {
+      if (request !== latestRequest) return;
+      if (!activeModel) throw error;
+      console.error(error);
+      updateStatus(`โหลด ${label} ไม่สำเร็จ`, "error");
+    }
+  }
+
+  if (variants.length > 1) {
+    for (const variant of variants) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "model-choice";
+      button.textContent = variant.label || (variant.id === "1080p" ? "1080p ใหม่" : `${variant.id} เดิม`);
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => activateModel(variant));
+      modelButtons.set(variant.id, button);
+      modelPicker.append(button);
+    }
+  }
+  const defaultVariant = variants.find((variant) => variant.id === meta.defaultModel) || variants[0];
+  await activateModel(defaultVariant);
+  if (variants.length > 1) {
+    byId("view-label").hidden = true;
+    modelPicker.hidden = false;
+  }
+
+  controls.addEventListener("change", requestRender);
+  controls.addEventListener("start", () => {
+    spin(false);
+    select();
+  });
+  reset.addEventListener("click", () => goToShot(home));
+  orbit.addEventListener("click", () => spin(!controls.autoRotate));
+  function updateFullscreenLabel() {
+    const expanded = document.fullscreenElement === viewport || viewport.classList.contains("expanded");
+    const label = expanded ? "ออกจากเต็มจอ" : "เต็มจอ";
+    fullscreen.title = label;
+    fullscreen.setAttribute("aria-label", label);
+  }
+  function expandViewport(expanded) {
+    viewport.classList.toggle("expanded", expanded);
+    document.body.classList.toggle("viewer-expanded", expanded);
+    updateFullscreenLabel();
+  }
+  fullscreen.addEventListener("click", async () => {
+    if (document.fullscreenElement === viewport) {
+      await document.exitFullscreen();
+    } else if (viewport.classList.contains("expanded")) {
+      expandViewport(false);
+    } else if (document.fullscreenEnabled && viewport.requestFullscreen) {
+      await viewport.requestFullscreen().catch(() => expandViewport(true));
+    } else {
+      expandViewport(true);
+    }
+  });
+  document.addEventListener("fullscreenchange", updateFullscreenLabel);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && viewport.classList.contains("expanded")) {
+      expandViewport(false);
+    }
+  });
+  for (const shot of meta.shots) {
+    const button = shots.get(shot.name);
+    button.addEventListener("click", () => goToShot(shot));
+    button.disabled = false;
+  }
+
+  ready = true;
+  controls.enabled = true;
+  goToShot(home);
+  new ResizeObserver(resize).observe(viewport);
+  renderer.domElement.hidden = false;
+  poster.hidden = true;
+  notice.hidden = true;
+  reset.disabled = false;
+  orbit.disabled = false;
+  fullscreen.disabled = false;
+}
+
+reload.addEventListener("click", () => window.location.reload());
+
+start().catch((error) => {
+  console.error(error);
+  updateStatus("โหลดไม่สำเร็จ", "error");
+  showMessage("เปิดโมเดลไม่ได้ กรุณาตรวจว่าเบราว์เซอร์รองรับ WebGL 2 แล้วลองใหม่");
+  progress.hidden = true;
+  reload.hidden = false;
+});
