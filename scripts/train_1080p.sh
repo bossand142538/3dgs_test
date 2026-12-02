@@ -29,7 +29,7 @@ if ! git -C "$tool_dir" apply --reverse --check "$patch" 2>/dev/null; then
 fi
 
 {
-  time -p .venv/bin/python -u "$tool_dir/scripts/test/train_360_points_multiview_3dgs_mlx.py" \
+  time -p .venv/bin/python -u scripts/train_preview_metal_ssim.py \
     --data "$output/colmap" --out-dir "$output/training" --data-factor 1 \
     --width 1920 --height 1080 --no-normalize-world-space --init-model-npz "$checkpoint" \
     --test-every 12 --eval-max-frames 9 --no-write-train-comparisons \

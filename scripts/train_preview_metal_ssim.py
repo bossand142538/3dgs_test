@@ -1,9 +1,11 @@
-"""Run the standard preview trainer with a Metal box filter for its SSIM loss."""
+"""Run the standard preview trainer with the fused GPU SSIM loss."""
 from functools import lru_cache
 from pathlib import Path
+import inspect
 import sys
 
 import mlx.core as mx
+from metal_ssim import metal_ssim
 
 
 @lru_cache(maxsize=16)
@@ -55,12 +57,46 @@ def metal_box_average(image, window_size):
     return vertical(horizontal(image))
 
 
+class PreviewTargets:
+    """Decode RGB targets on demand so large frame budgets fit unified memory."""
+
+    def __init__(self, cameras, width, height):
+        from scanner_dataset_utils import load_target
+
+        self.cameras = cameras
+        # Keep small datasets resident and bound larger datasets to 384 MiB.
+        capacity = max(1, (384 * 1024**2) // (width * height * 12))
+
+        @lru_cache(maxsize=capacity)
+        def load(index):
+            pixels = load_target(cameras[index].image_path, width, height)
+            return mx.array(pixels[None, ...], dtype=mx.float32)
+
+        self.load = load
+
+    def __len__(self):
+        return len(self.cameras)
+
+    def __getitem__(self, index):
+        return self.load(index)
+
+
 if __name__ == "__main__":
     trainer_dir = Path(__file__).resolve().parents[1] / ".tools/gsplat-mlx/scripts/test"
     sys.path.insert(0, str(trainer_dir))
     import scanner_points_training_utils
     import train_360_points_multiview_3dgs_mlx as trainer
 
+    # Unusually large windows use the original separable implementation; the
+    # fused kernel stores its vertical halo in limited threadgroup memory.
     scanner_points_training_utils.local_average = metal_box_average
-    print("SSIM backend: Metal separable box filter", flush=True)
-    trainer.main()
+    standard_ssim = trainer.ssim_index
+    trainer.ssim_index = lambda x, y, w: metal_ssim(x, y, w) if w <= 31 else standard_ssim(x, y, w)
+    print("SSIM backend: fused Metal box-window SSIM", flush=True)
+    from trainer_targets import replace_target_loaders
+    source = replace_target_loaders(inspect.getsource(trainer.main), "PreviewTargets({cameras}, width, height)")
+    scope = dict(vars(trainer), PreviewTargets=PreviewTargets)
+    from live_preview import add_live_preview
+    source = add_live_preview(source, scope)
+    exec(compile(source, trainer.__file__, "exec"), scope)
+    scope["main"]()

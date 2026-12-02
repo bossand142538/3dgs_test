@@ -1,0 +1,120 @@
+"""Refine a Studio checkpoint with stereo evidence and bounded planar completion."""
+import argparse
+from functools import lru_cache
+import json
+from pathlib import Path
+import shutil
+from time import perf_counter
+
+import cv2
+import mlx.core as mx
+from mlx.optimizers import Adam
+import numpy as np
+
+from complete_surfaces import place_surface_seeds
+from refine_room import (FIELDS, FILE_FIELDS, load_colmap_scene, model_from, normalize_quats,
+                         read_targets, save_model_parameters_npz, training_loss)
+from surface_evidence import build_depth, free_space_mask, verify_training_evidence
+
+
+def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale, rgb_only):
+    depth_names = {row["view"] for row in info["maps"]}
+    train = [c for c in cameras if c.image_name not in info["holdout"]]
+    # Full-resolution RGB from hundreds of cameras can exceed unified memory.
+    @lru_cache(maxsize=max(1, (384 * 1024**2) // (size[0] * size[1] * 4)))
+    def target(index):
+        return read_targets([train[index]], size, depth_dir, () if rgb_only else depth_names)[0]
+
+    # Alternate all training views with extra visits to views carrying trusted depth.
+    rng = np.random.default_rng(42)
+    def schedule(indices, count):
+        return np.concatenate([rng.permutation(indices) for _ in range(1 + count // len(indices))])[:count]
+    order = np.empty(steps, dtype=int)
+    order[::2] = schedule(np.arange(len(train)), len(order[::2]))
+    order[1::2] = schedule([i for i, c in enumerate(train) if c.image_name in depth_names], len(order[1::2]))
+    proxy = mx.zeros((1, 1, model.means.shape[1], 2))
+    grad = mx.value_and_grad(training_loss)
+    rates = (min(.0002, max(scene_scale, 1e-3) * .000012), .0007, .0016, .0018, .00009, .009)
+    optimizers = [Adam(learning_rate=rate) for rate in rates]
+    for i, target_index in enumerate(order):
+        params = tuple(getattr(model, key) for key in FIELDS)
+        loss, grads = grad(params, target(target_index), *size, proxy, .24, active_degree)
+        for opt, rate, key, g in zip(optimizers, rates, FIELDS, grads, strict=True):
+            opt.learning_rate = rate * .35 ** (i / max(1, steps - 1))
+            opt.update(model, {key: g})
+        model.quats = normalize_quats(model.quats)
+        mx.eval(loss, *model.trainable_parameters().values())
+        if i % 40 == 0 or i == steps - 1:
+            val = loss.item()
+            if not np.isfinite(val):
+                raise FloatingPointError(f"Nonfinite loss at step {i + 1}")
+            print(f"surface step={i + 1}/{steps} loss={val:.5f}", flush=True)
+
+
+def refine(dataset, training, output, depth_dir, steps=160, rgb_only=False, reuse_depth=False):
+    start = perf_counter()
+    if output.resolve() == training.resolve() or steps < 1:
+        raise ValueError("Use a separate destination and positive refinement steps")
+    source = json.loads((training / "training_summary.json").read_text())
+    if source["normalize_world_space"] or source["dataset_type"] != "colmap":
+        raise ValueError("Surface evidence requires the original calibrated camera coordinates")
+    cv2.setNumThreads(4)
+    mx.set_default_device(mx.gpu)
+    mx.set_cache_limit(2 * 1024**3)
+    interval = source["test_every"]
+    if reuse_depth:
+        info = json.loads((depth_dir / "summary.json").read_text())
+    else:
+        info = build_depth(dataset, depth_dir, test_every=interval)
+    width, height = source["width"], source["height"]
+    scene = load_colmap_scene(dataset, 1, width, height, test_every=interval, normalize_world_space=False)
+    verify_training_evidence(scene.cameras, (width, height), interval, depth_dir, info)
+    output.mkdir(exist_ok=True, parents=True)
+    name = "trained_model_params.npz"
+    meta = {"normalize_world_space": False, "width": width, "height": height, "steps": 0,
+            "baseSteps": source["steps"], "depthMaps": len(info["maps"]), "testEvery": interval,
+            "stereoSeeds": 0, "interpolatedSeeds": 0, "removedSplats": 0, "rgbOnly": rgb_only}
+    if len(info["maps"]) < 3:
+        shutil.copyfile(training / name, output / (name + ".tmp"))
+        (output / (name + ".tmp")).replace(output / name)
+        meta.update(reason="insufficient stereo support", applied=False,
+                    sourceSplats=source["exported_gaussians"], splats=source["exported_gaussians"])
+    else:
+        with np.load(training / name) as data:
+            arrays = [data[k] for k in FILE_FIELDS]
+            active, maximum = int(data["active_sh_degree"]), int(data["max_sh_degree"])
+        meta["sourceSplats"] = arrays[0].shape[1]
+        if not rgb_only:
+            opacity = 1 / (1 + np.exp(-np.clip(arrays[5][0].reshape(-1), -30, 30)))
+            remove = free_space_mask(arrays[0][0], np.exp(arrays[2][0].max(axis=1)),
+                                     opacity, depth_dir, info)
+            arrays = [value[:, ~remove] for value in arrays]
+            meta["removedSplats"] = int(remove.sum())
+            small = load_colmap_scene(dataset, 1, *info["size"], normalize_world_space=False)
+            arrays, inserted = place_surface_seeds(arrays, active, small.cameras, depth_dir, info)
+            meta.update(inserted)
+        print(f"Surface changes: {json.dumps(meta)}", flush=True)
+        model = model_from(arrays)
+        fit(model, scene.cameras, (width, height), depth_dir, info, steps, active, scene.scene_scale, rgb_only)
+        meta.update(steps=steps, splats=int(model.means.shape[1]), applied=True)
+        tmp = output / "pending.npz"
+        save_model_parameters_npz(tmp, model, "sh", active, maximum, meta)
+        tmp.replace(output / name)
+    meta["seconds"] = round(perf_counter() - start, 3)
+    pending = output / "training_summary.tmp"
+    pending.write_text(json.dumps(meta, indent=2) + "\n")
+    pending.replace(output / "training_summary.json")
+    return meta
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--dataset", type=Path, required=True)
+    p.add_argument("--training", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--depth", dest="depth_dir", type=Path, required=True)
+    p.add_argument("--steps", type=int, default=160)
+    p.add_argument("--reuse-depth", action="store_true", help="Use training evidence generated from this exact dataset")
+    p.add_argument("--rgb-control", dest="rgb_only", action="store_true",
+                   help="Equal-step RGB-only comparison using the same camera order")
+    print(json.dumps(refine(**vars(p.parse_args()))))

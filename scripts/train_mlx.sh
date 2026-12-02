@@ -9,7 +9,7 @@ if [[ ! -f "$workdir/colmap/sparse/cameras.bin" && ! -f "$workdir/colmap/sparse/
   exit 1
 fi
 mkdir -p "$workdir"/{training,logs}
-.venv/bin/python -u .tools/gsplat-mlx/scripts/test/train_360_points_multiview_3dgs_mlx.py \
+.venv/bin/python -u scripts/train_preview_metal_ssim.py \
   --data "$workdir/colmap" --out-dir "$workdir/training" --data-factor 1 \
   --width 960 --height 540 --no-normalize-world-space \
   --test-every 12 --eval-max-frames 9 --steps "$steps" --sh-degree-interval 700 \

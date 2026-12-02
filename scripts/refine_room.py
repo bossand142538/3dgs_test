@@ -13,6 +13,7 @@ from mlx.optimizers import Adam
 import numpy as np
 from PIL import Image, ImageDraw
 
+from metal_ssim import metal_ssim
 from room_pipeline import ROOM, publish
 from room_depth import SIZE as DEPTH_SIZE
 
@@ -25,7 +26,7 @@ from gsplat_core import (
 )
 from scanner_points_training_utils import (
     ScannerPointsSHModel, camera_batch_arrays, image_to_u8, normalize_quats,
-    save_model_parameters_npz, sh_colors_for_camera, ssim_index,
+    save_model_parameters_npz, sh_colors_for_camera,
 )
 
 WORK = Path("work/room")
@@ -35,7 +36,7 @@ FIELDS = ("means", "quats", "log_scales", "features_dc", "features_rest", "opaci
 FILE_FIELDS = ("means", "quats_wxyz", "log_scales", "features_dc", "features_rest", "opacity_logits")
 
 
-def render(model, view, intrinsic, width, height, proxy, with_depth=False):
+def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_degree=3):
     tile = 16
     tiles_w, tiles_h = (width + tile - 1) // tile, (height + tile - 1) // tile
     pr = projection_ewa_3dgs_fused_forward(
@@ -49,7 +50,7 @@ def render(model, view, intrinsic, width, height, proxy, with_depth=False):
     )
     ids = mx.stop_gradient(hits["flatten_ids"])
     offsets = mx.stop_gradient(intersect_offset_forward(hits["isect_ids"], I=1, tile_width=tiles_w, tile_height=tiles_h))
-    colors = sh_colors_for_camera(model, view, 3)
+    colors = sh_colors_for_camera(model, view, sh_degree)
     bg = [0.025, 0.025, 0.025]
     if with_depth:
         # Composite inverse depth in a fourth channel in the same raster pass.
@@ -152,13 +153,13 @@ def read_targets(cameras, size, depth_dir, depth_names=()):
     return targets
 
 
-def training_loss(params, target, width, height, proxy, depth_weight):
+def training_loss(params, target, width, height, proxy, depth_weight, sh_degree=3):
     model = ScannerPointsSHModel.from_arrays(*params)
     with_depth = target.valid is not None
-    color, inverse = render(model, target.view, target.intrinsic, width, height, proxy, with_depth)
+    color, inverse = render(model, target.view, target.intrinsic, width, height, proxy, with_depth, sh_degree)
     rgb = target.rgb.astype(mx.float32) / 255
     l1 = mx.mean(mx.abs(color - rgb))
-    loss = 0.88 * l1 + 0.12 * (1 - ssim_index(color, rgb, 7))
+    loss = 0.88 * l1 + 0.12 * (1 - metal_ssim(color, rgb, 7))
     if with_depth:
         log_ratio = mx.log(mx.maximum(inverse[:, ::3, ::3], 1e-3)) - mx.log(target.inverse_depth)
         # Clipped Huber-like robust penalty keeps the photometric objective

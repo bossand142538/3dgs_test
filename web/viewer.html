@@ -31,6 +31,9 @@
         </div>
         <div class="download-actions" aria-label="ดาวน์โหลดโมเดล">
           <a id="download" class="button download button-secondary" download="chair.ply" hidden><span aria-hidden="true">↓</span> PLY</a>
+          <a id="offline" class="button button-secondary" download hidden>ดาวน์โหลด HTML ออฟไลน์</a>
+          <a id="download-spz" class="button button-secondary" download hidden>SPZ</a>
+          <a id="flight" class="button button-secondary" hidden>วิดีโอพรีวิว</a>
           <a id="download-glb" class="button download" download hidden><span aria-hidden="true">↓</span> ดาวน์โหลด GLB</a>
         </div>
       </div>
@@ -50,14 +53,17 @@
               <button type="button" id="reload" class="tool" hidden>ลองโหลดอีกครั้ง</button>
             </div>
             <div class="viewport-actions" aria-label="ตัวควบคุมมุมมอง">
+              <button type="button" id="walk" class="tool" aria-pressed="false" disabled>เดิน WASD</button>
               <button type="button" id="reset" class="tool" disabled>↺ <span>มุมเริ่มต้น</span></button>
               <button type="button" id="orbit" class="tool" aria-pressed="false" disabled>⟳ <span>หมุนอัตโนมัติ</span></button>
             </div>
           </div>
           <div class="view-help">
-            <span><kbd>ลาก</kbd> หมุน</span>
-            <span><kbd>เลื่อน</kbd> ซูม</span>
-            <span><kbd>ลากขวา</kbd> เลื่อนมุมมอง</span>
+            <span><kbd>ลาก</kbd> <span id="drag-help">หมุน</span></span>
+            <span><kbd>เลื่อน</kbd> <span id="wheel-help">ซูม</span></span>
+            <span id="pan-help"><kbd>ลากขวา</kbd> เลื่อนมุมมอง</span>
+            <label id="texture-option" hidden><input id="view-textures" type="checkbox"> ใช้รายละเอียดจากภาพถ่ายในเว็บ</label>
+            <span id="texture-error" role="status" hidden>โหลดภาพถ่ายไม่สำเร็จ</span>
           </div>
         </section>
 
@@ -65,11 +71,14 @@
           <h2 id="info-title">ข้อมูลโมเดล</h2>
           <p class="source"><span class="source-icon" aria-hidden="true">▷</span><span><strong id="video-name">…</strong><small id="video-info">วิดีโอต้นฉบับ</small></span></p>
           <dl class="stats">
-            <div><dt>เฟรมที่จัดตำแหน่งได้</dt><dd id="frames">—</dd></div>
+            <div><dt id="frames-label">เฟรมที่จัดตำแหน่งได้</dt><dd id="frames">—</dd></div>
             <div><dt>จุด 3D จาก COLMAP</dt><dd id="points">—</dd></div>
             <div><dt>Reprojection error เฉลี่ย</dt><dd id="error">—</dd></div>
-            <div><dt>ความละเอียดที่เทรน</dt><dd id="resolution">—</dd></div>
+            <div><dt id="resolution-label">ความละเอียดที่เทรน</dt><dd id="resolution">—</dd></div>
             <div><dt>Gaussian splats</dt><dd id="splats">—</dd></div>
+            <div hidden><dt>จุดลอยที่คัดออก</dt><dd id="pruned">—</dd></div>
+            <div hidden><dt>จุดเพิ่มจากสเตอริโอ</dt><dd id="stereo-seeds">—</dd></div>
+            <div hidden><dt>จุดเติมช่องว่างจากระนาบ</dt><dd id="plane-seeds">—</dd></div>
             <div><dt id="steps-label">รอบเทรน</dt><dd id="steps">—</dd></div>
             <div id="quality" hidden><dt id="quality-label">PSNR ทดสอบที่ 1080p</dt><dd id="psnr">—</dd></div>
             <div><dt>ประมวลผล</dt><dd id="engine">—</dd></div>
@@ -80,7 +89,7 @@
       <section class="timeline" aria-labelledby="views-title">
         <div class="timeline-heading">
           <h2 id="views-title">มุมกล้องจากวิดีโอ</h2>
-          <span>เลือกภาพเพื่อเปลี่ยนมุมมอง</span>
+          <span>เลือกภาพหรือกด ← → เพื่อเปลี่ยนมุมมอง</span>
         </div>
         <div class="views" id="views"></div>
       </section>

@@ -14,6 +14,7 @@ from mlx.optimizers import Adam
 import numpy as np
 from PIL import Image, ImageDraw
 
+from metal_ssim import metal_ssim
 from pipeline_state import PIPELINE, update
 
 GSPLAT = Path(__file__).resolve().parents[1] / ".tools/gsplat-mlx/scripts/test"
@@ -26,7 +27,6 @@ from scanner_points_training_utils import (
     normalize_quats,
     render_sh_model,
     save_model_parameters_npz,
-    ssim_index,
 )
 
 FIELDS = ("means", "quats", "log_scales", "features_dc", "features_rest", "opacity_logits")
@@ -182,7 +182,7 @@ def refine(model, targets, width, height, steps, publish):
         predicted, alpha = capture(ScannerPointsSHModel.from_arrays(*params), target.camera, width, height, proxy)
         edge_aware = mx.mean(mx.abs(alpha - target.alpha) * target.weight)
         color_error = mx.mean(mx.abs(predicted - target.color) * target.weight)
-        detail = 1.0 - ssim_index(predicted, target.color, 7)
+        detail = 1.0 - metal_ssim(predicted, target.color, 7)
         return color_error * 0.84 + detail * 0.16 + edge_aware * 0.36
 
     value_and_grad = mx.value_and_grad(objective, argnums=0)

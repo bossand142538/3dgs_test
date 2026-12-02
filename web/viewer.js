@@ -1,6 +1,8 @@
+import { walkControls } from "./walk.js";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { Color, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createViewTextures } from "./view-textures.js";
 
 const byId = (id) => document.getElementById(id);
 const viewport = byId("viewport");
@@ -22,8 +24,10 @@ const requestedScene = new URLSearchParams(window.location.search).get("scene");
 const sceneId = requestedScene && /^[A-Za-z0-9_-]{1,64}$/.test(requestedScene) ? requestedScene : null;
 const job = new URLSearchParams(location.search).get("job");
 const jobId = /^[0-9a-f-]{36}$/.test(job || "") ? job : null;
-const sceneRoot = new URL(jobId ? `/api/jobs/${jobId}/scene/` : `${import.meta.env.BASE_URL}scene/${sceneId ? `${sceneId}/` : ""}`, window.location.origin);
-const asset = (file) => new URL(file, sceneRoot).href;
+const embedded = document.getElementById("embedded-scene");
+const snapshot = embedded ? JSON.parse(embedded.textContent) : null;
+const sceneRoot = snapshot ? null : new URL(jobId ? `/api/jobs/${jobId}/scene/` : `${import.meta.env.BASE_URL}scene/${sceneId ? `${sceneId}/` : ""}`, window.location.origin);
+const asset = (file) => snapshot ? snapshot.assets[file] : new URL(file, sceneRoot).href;
 
 byId("pipeline-link").hidden = Boolean(sceneId || jobId);
 
@@ -52,8 +56,17 @@ function showStats(meta) {
   byId("video-name").textContent = video.name || "input.mp4";
   byId("video-info").textContent = `${video.width} × ${video.height} · ${video.duration.toFixed(1)} วินาที`;
   byId("frames").textContent = `${number.format(stats.frames)} / ${number.format(stats.sampledFrames)}`;
-  byId("points").textContent = number.format(stats.points);
-  byId("error").textContent = `${stats.reprojectionError.toFixed(2)} px`;
+  byId("points").parentElement.hidden = !Number.isFinite(stats.points);
+  byId("error").parentElement.hidden = !Number.isFinite(stats.reprojectionError);
+  if (Number.isFinite(stats.points)) byId("points").textContent = number.format(stats.points);
+  if (Number.isFinite(stats.reprojectionError)) byId("error").textContent = `${stats.reprojectionError.toFixed(2)} px`;
+  if (meta.method === "sharp") {
+    byId("frames-label").textContent = "เฟรมต้นแบบ";
+    byId("resolution-label").textContent = "ความละเอียดต้นแบบ";
+    byId("steps").parentElement.hidden = true;
+    byId("view-label").textContent = "มุมใกล้ภาพต้นแบบ";
+  }
+  if (meta.surfaceNote) byId("view-label").textContent = meta.surfaceNote;
 }
 
 function modelOptions(meta) {
@@ -69,12 +82,19 @@ function modelOptions(meta) {
 function showModelStats(model, evalFrames) {
   byId("resolution").textContent = `${model.width} × ${model.height}`;
   byId("splats").textContent = number.format(model.splats);
-  byId("steps-label").textContent = (jobId || model.id === "540p") ? "รอบเทรน" : "รอบเทรนเพิ่ม";
+  for (const [id, key] of [["pruned", "removedSplats"], ["stereo-seeds", "stereoSeeds"], ["plane-seeds", "interpolatedSeeds"]]) {
+    const stat = byId(id);
+    const count = model.surfaceEvidence?.[key];
+    stat.parentElement.hidden = !Number.isFinite(count);
+    if (Number.isFinite(count)) stat.textContent = number.format(count);
+  }
+  byId("steps-label").textContent = model.surfaceEvidence || (!jobId && model.id !== "540p") ? "รอบเทรนเพิ่ม" : "รอบเทรน";
   byId("steps").textContent = number.format(model.steps);
   byId("engine").textContent = model.engine;
   byId("quality").hidden = !Number.isFinite(model.evalPsnr);
   if (!byId("quality").hidden) {
-    byId("quality-label").title = `วัดจาก ${evalFrames} เฟรมที่กันไว้ เทียบทั้งสองโมเดลที่ 1920 × 1080`;
+    byId("quality-label").textContent = model.evalSize ? `PSNR ทดสอบที่ ${model.evalSize} px` : "PSNR ทดสอบที่ 1080p";
+    byId("quality-label").title = model.evalSize ? `วัดจาก ${evalFrames} มุมที่กันไว้ทดสอบ` : `วัดจาก ${evalFrames} เฟรมที่กันไว้ เทียบทั้งสองโมเดลที่ 1920 × 1080`;
     byId("psnr").textContent = `${model.evalPsnr.toFixed(2)} dB`;
   }
   const filename = model.download || model.model;
@@ -82,7 +102,15 @@ function showModelStats(model, evalFrames) {
   download.download = filename;
   download.classList.toggle("button-secondary", Boolean(model.glb));
   download.lastChild.textContent = model.glb ? " PLY" : " ดาวน์โหลด PLY";
-  download.hidden = false;
+  download.hidden = !model.download;
+  const packed = byId("download-spz");
+  packed.hidden = Boolean(snapshot) || !model.model?.endsWith(".spz");
+  packed.href = asset(model.model);
+  packed.download = model.model;
+  const offline = byId("offline");
+  offline.hidden = Boolean(snapshot);
+  offline.href = "/api/offline?" + new URLSearchParams(jobId ? {job:jobId,model:model.id} : {scene:sceneId || "",model:model.id});
+  offline.download = (sceneId || jobId || "scene") + ".html";
   downloadGlb.hidden = !model.glb;
   if (model.glb) {
     downloadGlb.href = asset(model.glb);
@@ -104,7 +132,7 @@ function renderTimeline(shots) {
     image.src = asset(shot.image);
     image.alt = "";
     const label = document.createElement("span");
-    label.textContent = timestamp(shot.time);
+    label.textContent = shot.withheld ? `${timestamp(shot.time)} · กันไว้ทดสอบ` : timestamp(shot.time);
     button.append(image, label);
     strip.append(button);
     return [shot.name, button];
@@ -112,6 +140,7 @@ function renderTimeline(shots) {
 }
 
 async function readMetadata() {
+  if (snapshot) return snapshot.scene;
   const response = await fetch(asset("scene.json"), { cache: "no-store" });
   if (!response.ok) throw new Error(`Scene metadata returned HTTP ${response.status}`);
   return response.json();
@@ -120,6 +149,7 @@ async function readMetadata() {
 async function start() {
   const meta = await readMetadata();
   const variants = modelOptions(meta);
+  if (meta.preview && !snapshot) { byId("flight").hidden=false; byId("flight").href=asset(meta.preview); }
   const home = meta.shots.find((shot) => shot.name === meta.homeView);
   const shots = renderTimeline(meta.shots);
   showStats(meta);
@@ -169,6 +199,11 @@ async function start() {
   let ready = false;
   let currentShot = home;
   let previousTime = 0;
+  const textureInput = byId("view-textures");
+  const textures = meta.viewTextures && createViewTextures(asset(meta.viewTextures), requestRender, () => {
+    byId("texture-error").hidden = false;
+  });
+  textureInput.onchange = () => textures?.setEnabled(textureInput.checked);
   function requestRender() {
     if (!ready || pending) return;
     pending = true;
@@ -176,12 +211,14 @@ async function start() {
       pending = false;
       const delta = Math.min((time - previousTime) / 1000, 0.05);
       previousTime = time;
-      controls.update(delta);
+      if (walk.active) walk.tick(delta); else controls.update(delta);
       renderer.render(scene, camera);
+      textures?.render(renderer, camera);
       if (controls.autoRotate) requestRender();
     });
   }
 
+  const walk = walkControls(renderer.domElement,camera,controls,meta,requestRender,() => select(),() => spin(false));
   const spark = new SparkRenderer({ renderer, onDirty: requestRender, accumExtSplats: true });
   scene.add(spark);
 
@@ -209,6 +246,15 @@ async function start() {
     const framing = Math.max(1, Math.sqrt(currentShot.imageAspect / camera.aspect));
     camera.fov = Math.min(75, currentShot.fov * framing);
     camera.updateProjectionMatrix();
+    if (currentShot.principalPoint) {
+      const [cx, cy] = currentShot.principalPoint;
+      const scale = Math.tan(currentShot.fov * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360);
+      const proj = camera.projectionMatrix.elements;
+      proj[0] *= currentShot.focalRatio || 1;
+      proj[8] = (1 - 2 * cx) * scale * currentShot.imageAspect / camera.aspect;
+      proj[9] = (2 * cy - 1) * scale;
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    }
     renderer.setSize(w, h, false);
     requestRender();
   }
@@ -216,6 +262,13 @@ async function start() {
   function goToShot(shot) {
     spin(false);
     currentShot = shot;
+    if (walk.active) {
+      camera.up.fromArray(shot.up || meta.up);
+      camera.position.fromArray(shot.position);
+      camera.lookAt(new Vector3().fromArray(shot.target));
+      select(shot.name); resize(); return;
+    }
+    camera.up.fromArray(shot.up || meta.up);
     camera.position.fromArray(shot.position);
     controls.target.fromArray(shot.target);
     // Clear residual damping immediately when jumping between recorded cameras.
@@ -237,7 +290,7 @@ async function start() {
   function loadModel(variant) {
     if (modelCache.has(variant.id)) return modelCache.get(variant.id);
     const mesh = new SplatMesh({
-      url: asset(variant.model),
+      ...(snapshot ? {fileBytes: Uint8Array.from(atob(snapshot.model), c => c.charCodeAt(0)), fileName:variant.model} : {url: asset(variant.model)}),
       extSplats: true,
       raycastable: false,
       onProgress(event) {
@@ -276,6 +329,9 @@ async function start() {
       if (activeModel) scene.remove(activeModel.mesh);
       scene.add(mesh);
       activeModel = { id: variant.id, mesh };
+      const hasTextures = Boolean(textures && !variant.isolated);
+      byId("texture-option").hidden = !hasTextures;
+      textures?.setEnabled(hasTextures && textureInput.checked);
       renderer.setClearColor(variant.isolated ? isolatedBackground : sceneBackground, 1);
       for (const [id, button] of modelButtons) {
         button.setAttribute("aria-pressed", String(id === variant.id));
@@ -316,7 +372,7 @@ async function start() {
     select();
   });
   reset.addEventListener("click", () => goToShot(home));
-  orbit.addEventListener("click", () => spin(!controls.autoRotate));
+  orbit.addEventListener("click", () => { walk.set(false); spin(!controls.autoRotate); });
   function updateFullscreenLabel() {
     const expanded = document.fullscreenElement === viewport || viewport.classList.contains("expanded");
     const label = expanded ? "ออกจากเต็มจอ" : "เต็มจอ";
@@ -351,8 +407,17 @@ async function start() {
     button.disabled = false;
   }
 
+  window.addEventListener("keydown", e => {
+    if (!ready || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input,select,textarea")) return;
+    if (!["ArrowLeft","ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    const index = meta.shots.indexOf(currentShot);
+    goToShot(meta.shots[(index+(e.key==="ArrowRight"?1:-1)+meta.shots.length)%meta.shots.length]);
+  });
   ready = true;
   controls.enabled = true;
+  byId("walk").disabled = false;
+  walk.set(meta.walk ?? /\.insv$/i.test(meta.video.name));
   goToShot(home);
   new ResizeObserver(resize).observe(viewport);
   renderer.domElement.hidden = false;

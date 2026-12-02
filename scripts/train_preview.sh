@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-workdir="${1:?Usage: train_preview.sh WORK_DIRECTORY [STEPS] [--metal-ssim]}"
+workdir="${1:?Usage: train_preview.sh WORK_DIRECTORY [STEPS] [--metal-ssim|--reference-ssim]}"
 steps="${2:-2700}"
 refine_stop=2050
 if (( steps > 510 && steps - 350 < refine_stop )); then
@@ -17,10 +17,9 @@ patch="$PWD/scripts/gsplat-mlx-1080p.patch"
 if ! git -C "$trainer" apply --reverse --check "$patch" 2>/dev/null; then
   git -C "$trainer" apply "$patch"
 fi
-entrypoint="$trainer/scripts/test/train_360_points_multiview_3dgs_mlx.py"
 case "${3:-}" in
-  "") ;;
-  --metal-ssim) entrypoint="scripts/train_preview_metal_ssim.py" ;;
+  ""|--metal-ssim) entrypoint="scripts/train_preview_metal_ssim.py" ;;
+  --reference-ssim) entrypoint="$trainer/scripts/test/train_360_points_multiview_3dgs_mlx.py" ;;
   *) echo "Unknown preview trainer option: $3" >&2; exit 2 ;;
 esac
 mkdir -p "$workdir"/{training,logs}

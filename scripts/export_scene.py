@@ -122,6 +122,25 @@ def write_metadata(metadata: dict, output: Path):
     temporary.replace(output)
 
 
+def camera_shot(image, camera, dataset, output, focus, radius, fps, large):
+    position = image.projection_center()
+    orientation = image.cam_from_world().rotation.matrix()
+    direction = orientation[2]
+    target = position + direction * max(float((focus - position) @ direction), radius * .5)
+    thumb = Path("views") / Path(image.name).with_suffix(".webp")
+    (output / thumb).parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(dataset / "images" / image.name) as frame:
+        frame.thumbnail((720, 440) if large else (360, 220))
+        frame.save(output / thumb, quality=84)
+    k = camera.calibration_matrix()
+    return {"name": image.name, "time": (int(Path(image.name).stem.split("_")[-1]) - 1) / fps,
+            "image": thumb.as_posix(), "position": position.tolist(), "target": target.tolist(),
+            "up": (-orientation[1]).tolist(), "focalRatio": float(k[0, 0] / k[1, 1]),
+            "principalPoint": [float(k[0, 2] / camera.width), float(k[1, 2] / camera.height)],
+            "imageAspect": camera.width / camera.height,
+            "fov": float(np.degrees(2 * np.arctan(camera.height / (2 * k[1, 1]))))}
+
+
 def export_model(training: Path, summary: dict, output: Path, stem: str) -> dict:
     if summary["normalize_world_space"]:
         raise ValueError("Train in the original COLMAP coordinate system for camera alignment.")
@@ -314,15 +333,43 @@ def main():
     parser.add_argument("--video", type=Path, default=Path("input.mp4"))
     parser.add_argument("--fps", type=float, default=5)
     parser.add_argument("--front-frame", type=int, default=91)
+    parser.add_argument("--audit", type=Path, help="Fixed-pose evaluation directory containing the omitted front frame")
     parser.add_argument("--title")
     parser.add_argument("--model-stem", default="chair")
     parser.add_argument("--glb", action="store_true", help="Export glTF splats with colored point fallback")
     parser.add_argument("--cameras-only", action="store_true")
     variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--add-surfaces", type=Path, metavar="TRAINING_DIR")
     variants.add_argument("--add-1080p", type=Path, metavar="TRAINING_DIR")
     variants.add_argument("--add-chair", type=Path, metavar="TRAINING_DIR")
     variants.add_argument("--add-room", type=Path, metavar="TRAINING_DIR")
     args = parser.parse_args()
+    if args.add_surfaces:
+        path = args.output / "scene.json"
+        meta = json.loads(path.read_text())
+        summary = json.loads((args.add_surfaces / "training_summary.json").read_text())
+        base = meta["models"][0]
+        if base["splats"] != summary["sourceSplats"]:
+            raise ValueError("Surface refinement must use this scene's preview checkpoint")
+        if summary["applied"]:
+            key = "detail" if summary.get("detailSteps") else "surfaces"
+            variant = export_model(args.add_surfaces, summary, args.output, key)
+            base["label"] = "พรีวิวเดิม"
+            label = "ปรับผิวละเอียด" if key == "detail" else "ลดฝุ่นและเติมผิว"
+            variant.update(id=key, label=label, surfaceEvidence=summary)
+            meta["models"] = [m for m in meta["models"] if m["id"] != key] + [variant]
+            meta["defaultModel"] = variant["id"]
+            meta.pop("surfaceNote", None)
+            texture_index = Path("texture-views/index.json")
+            if (args.output / texture_index).is_file() and json.loads((args.output / texture_index).read_text())["views"]:
+                meta["viewTextures"] = texture_index.as_posix()
+        else:
+            meta["models"] = [m for m in meta["models"] if m["id"] not in ("surfaces", "detail")]
+            meta["defaultModel"] = base["id"]
+            meta.pop("viewTextures", None)
+            meta["surfaceNote"] = "มุมกล้องยืนยันความลึกได้น้อย จึงแสดงพรีวิวเดิม"
+        write_metadata(meta, path)
+        return
     if args.add_1080p:
         add_1080p(args.add_1080p, args.output)
         return
@@ -356,34 +403,29 @@ def main():
         samples.add(front)
 
     args.output.mkdir(parents=True, exist_ok=True)
-    thumbnails = args.output / "views"
-    thumbnails.mkdir(exist_ok=True)
-    shots = []
-    for index in sorted(samples):
-        image = images[index]
-        camera = reconstruction.cameras[image.camera_id]
-        depth = float((focus - positions[index]) @ forward[index])
-        target = positions[index] + forward[index] * max(depth, radius * 0.5)
-        thumb = thumbnails / Path(image.name).with_suffix(".webp")
-        with Image.open(args.dataset / "images" / image.name) as frame:
-            frame.thumbnail((720, 440) if index == front else (360, 220))
-            frame.save(thumb, quality=84)
-        shots.append({
-            "name": image.name,
-            "time": (int(frame_numbers[index]) - 1) / args.fps,
-            "image": f"views/{thumb.name}",
-            "position": positions[index].tolist(),
-            "target": target.tolist(),
-            "imageAspect": camera.width / camera.height,
-            "fov": float(np.degrees(2 * np.arctan(camera.height / (2 * camera.params[1])))),
-        })
+    home = images[front].name
+    shots = [camera_shot(im, reconstruction.cameras[im.camera_id], args.dataset, args.output,
+                         focus, radius, args.fps, im.name == home) for im in (images[i] for i in sorted(samples))]
+    if args.audit:
+        audit_dir = args.audit / "colmap"
+        registered = json.loads((args.audit / "registration.json").read_text())["localized"]
+        home = f"frame_{args.front_frame:05d}.jpg"
+        if home not in registered or home in {im.name for im in images}:
+            raise ValueError("The audit front frame must be localized and absent from the training sequence")
+        audit_model = pycolmap.Reconstruction(str(audit_dir / "sparse"))
+        photo = next(im for im in audit_model.images.values() if im.name == home)
+        shot = camera_shot(photo, audit_model.cameras[photo.camera_id], audit_dir, args.output,
+                           focus, radius, args.fps, True)
+        shot["withheld"] = True
+        shots.append(shot)
+        shots.sort(key=lambda item: item["time"])
 
     metadata = {
         "video": video_metadata(args.video),
         "focus": focus.tolist(),
         "up": up.tolist(),
         "radius": radius,
-        "homeView": images[front].name,
+        "homeView": home,
         "shots": shots,
         "stats": {
             "frames": len(images),
