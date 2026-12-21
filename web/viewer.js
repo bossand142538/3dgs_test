@@ -260,6 +260,16 @@ async function start() {
     // Preserve the vertical capture angle, widening it slightly on narrow screens.
     const framing = Math.max(1, Math.sqrt(currentShot.imageAspect / camera.aspect));
     camera.fov = Math.min(75, currentShot.fov * framing);
+    if (meta.automatic) {
+      // Match the calibrated image on a wider canvas. For panoramic walk
+      // mode limit horizontal stretching near the edges of the viewport.
+      const horizontal = meta.automatic.camera === "x4" ? 102 :
+        360 / Math.PI * Math.atan(Math.tan(currentShot.fov * Math.PI / 360) * currentShot.imageAspect);
+      const vertical = 360 / Math.PI * Math.atan(Math.tan(horizontal * Math.PI / 360) / camera.aspect);
+      camera.fov = Math.min(camera.fov, vertical);
+      const density = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (w * h)));
+      if (renderer.getPixelRatio() !== density) renderer.setPixelRatio(density);
+    }
     camera.updateProjectionMatrix();
     if (currentShot.principalPoint) {
       const [cx, cy] = currentShot.principalPoint;

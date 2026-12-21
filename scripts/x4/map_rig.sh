@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 here="$1"
-bin=.tools/colmap-metal-deps/build/src/colmap/exe/colmap
+bin="${SCENE_COLMAP_METAL:-.tools/colmap-metal-deps/build/src/colmap/exe/colmap}"
 db="$here/sfm/features.db"
 "$bin" rig_configurator --database_path "$db" --rig_config_path "$here/sfm/calibrated-rig.json" > "$here/logs/rig.log" 2>&1
 "$bin" matches_importer --database_path "$db" --match_list_path "$here/sfm/pairs.txt" --match_type pairs --FeatureMatching.use_gpu 1 --FeatureMatching.num_threads 7 --TwoViewGeometry.filter_stationary_matches 1 > "$here/logs/match.log" 2>&1

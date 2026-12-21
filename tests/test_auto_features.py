@@ -1,0 +1,77 @@
+"""Check the overlapped feature extractor against COLMAP's pixel and row rules."""
+
+import sqlite3
+import sys
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from masked_features import apply_masks, filter_rows
+
+
+class FeatureTests(unittest.TestCase):
+    def setUp(self):
+        self.mask = np.array([[0, 5, 0], [255, 0, 255]], dtype="u1")
+        self.xy = np.array(
+            [[1.99, 0.7], [2.5, 0], [2.0, 1.7], [0, 1.3], [3, 1], [-1, 1], [0.1, 2]], "<f4"
+        )
+        self.kp = np.pad(self.xy, ((0, 0), (0, 4)))
+        self.desc = np.arange(7 * 128, dtype="i4").reshape(7, 128).astype("u1")
+
+    def test_keeps_descriptor_order_and_rejects_offscreen(self):
+        a, b = filter_rows(self.mask, self.mask.shape, self.kp, self.desc)
+        np.testing.assert_array_equal(a, self.kp[[0, 2, 3]])
+        np.testing.assert_array_equal(b, self.desc[[0, 2, 3]])
+        with self.assertRaises(ValueError):
+            filter_rows(self.mask, (3, 2), self.kp, self.desc)
+        with self.assertRaises(ValueError):
+            filter_rows(self.mask, self.mask.shape, self.kp, self.desc[:-1])
+
+    def stage(self, folder):
+        root = Path(folder)
+        path = root / "staged.db"
+        with closing(sqlite3.connect(path)) as db, db:
+            db.executescript("""
+                CREATE TABLE cameras(camera_id, height, width);
+                INSERT INTO cameras VALUES(5,2,3);
+                CREATE TABLE images(image_id,name,camera_id);
+                INSERT INTO images VALUES(9,'b.jpg',5),(2,'a.jpg',5);
+                CREATE TABLE matches(pair_id);
+                CREATE TABLE two_view_geometries(pair_id);
+                CREATE TABLE keypoints(image_id,rows,cols,data);
+                CREATE TABLE descriptors(image_id,rows,cols,data);
+            """)
+            for name, i in [("a.jpg", 2), ("b.jpg", 9)]:
+                self.assertTrue(cv2.imwrite(str(root / (name + ".png")), self.mask))
+                db.execute("INSERT INTO keypoints VALUES(?,7,6,?)", (i, self.kp.tobytes()))
+                db.execute("INSERT INTO descriptors VALUES(?,7,128,?)", (i, self.desc.tobytes()))
+        return path, root, ["b.jpg", "a.jpg"]
+
+    def test_all_frames_filtered_before_matching(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, root, photos = self.stage(folder)
+            result = apply_masks(path, root, photos)
+            self.assertEqual(result, dict(detected=14, excluded=8, frames=2, retained=6))
+            with closing(sqlite3.connect(path)) as db, db:
+                expected = self.desc[[0, 2, 3]].tobytes()
+                rows = db.execute("SELECT rows, data FROM descriptors").fetchall()
+                self.assertEqual(rows, [(3, expected)] * 2)
+                db.execute("INSERT INTO matches VALUES(19)")
+            with self.assertRaises(ValueError):
+                apply_masks(path, root, photos)
+
+    def test_unsupported_schema_rolls_back_earlier_images(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, root, photos = self.stage(folder)
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("UPDATE descriptors SET cols=51 WHERE image_id=9")
+            with self.assertRaises(ValueError):
+                apply_masks(path, root, photos)
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(db.execute("SELECT SUM(rows) FROM descriptors").fetchone(), (14,))
+                self.assertEqual(db.execute("SELECT SUM(rows) FROM keypoints").fetchone(), (14,))

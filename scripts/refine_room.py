@@ -19,12 +19,12 @@ from room_depth import SIZE as DEPTH_SIZE
 
 GSPLAT = Path(__file__).resolve().parents[1] / ".tools/gsplat-mlx/scripts/test"
 sys.path.insert(0, str(GSPLAT))
-from colmap_360_dataset import load_colmap_scene
-from gsplat_core import (
+from colmap_360_dataset import load_colmap_scene  # noqa: E402
+from gsplat_core import (  # noqa: E402
     intersect_offset_forward, intersect_tile_forward, projection_ewa_3dgs_fused_forward,
     rasterize_to_pixels_3dgs_forward,
 )
-from scanner_points_training_utils import (
+from scanner_points_training_utils import (  # noqa: E402
     ScannerPointsSHModel, camera_batch_arrays, image_to_u8, normalize_quats,
     save_model_parameters_npz, sh_colors_for_camera,
 )
@@ -36,7 +36,8 @@ FIELDS = ("means", "quats", "log_scales", "features_dc", "features_rest", "opaci
 FILE_FIELDS = ("means", "quats_wxyz", "log_scales", "features_dc", "features_rest", "opacity_logits")
 
 
-def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_degree=3, *, with_alpha=False):
+def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_degree=3, *,
+           with_alpha=False, probe=None):
     tile = 16
     tiles_w, tiles_h = (width + tile - 1) // tile, (height + tile - 1) // tile
     pr = projection_ewa_3dgs_fused_forward(
@@ -52,7 +53,12 @@ def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_de
     offsets = mx.stop_gradient(intersect_offset_forward(hits["isect_ids"], I=1, tile_width=tiles_w, tile_height=tiles_h))
     colors = sh_colors_for_camera(model, view, sh_degree)
     bg = [0.025, 0.025, 0.025]
-    if with_depth:
+    if probe is not None:
+        if with_depth or with_alpha or probe.shape != colors.shape[:-1]:
+            raise ValueError("Visibility probes need one scalar per splat and a free channel")
+        colors = mx.concatenate([colors, probe[..., None]], axis=-1)
+        bg.append(0.0)
+    elif with_depth:
         # Composite inverse depth in a fourth channel in the same raster pass.
         inverse_depth = 1 / mx.maximum(pr["depths"], 0.25)
         colors = mx.concatenate([colors, inverse_depth[..., None]], axis=-1)
@@ -64,6 +70,8 @@ def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_de
         image_width=width, image_height=height, tile_size=tile,
     )
     shaded = result["render_colors"]
+    if probe is not None:
+        return shaded[..., :3], shaded[..., 3]
     if not with_depth:
         return shaded, None
     alpha = result["render_alphas"][..., 0]
@@ -162,7 +170,18 @@ def read_targets(cameras, size, depth_dir, depth_names=(), *, rgba_frames=None):
     return targets
 
 
-def training_loss(params, target, width, height, proxy, depth_weight, sh_degree=3):
+def depth_penalty(log_ratio, coverage_weight=0.0):
+    """Robust inverse-depth loss with an optional guard against exposing far surfaces."""
+    error = mx.clip(mx.sqrt(log_ratio * log_ratio + 0.0004) - 0.02, 0, 0.40)
+    if coverage_weight:
+        # A far surface has a negative log inverse-depth residual. Ramp up
+        # outside the noise band, saturating at large mismatches/occlusions.
+        far = mx.clip(-log_ratio - .06, 0, .44)
+        error = error + coverage_weight * (mx.sqrt(far * far + .0025) - .05)
+    return error
+
+
+def training_loss(params, target, width, height, proxy, depth_weight, sh_degree=3, *, coverage_weight=0.0):
     model = ScannerPointsSHModel.from_arrays(*params)
     with_depth = target.valid is not None
     color, inverse = render(model, target.view, target.intrinsic, width, height, proxy, with_depth, sh_degree)
@@ -177,7 +196,7 @@ def training_loss(params, target, width, height, proxy, depth_weight, sh_degree=
         log_ratio = mx.log(mx.maximum(inverse[:, ::3, ::3], 1e-3)) - mx.log(target.inverse_depth)
         # Clipped Huber-like robust penalty keeps the photometric objective
         # dominant where stereo is uncertain, e.g. around specular casters.
-        error = mx.clip(mx.sqrt(log_ratio * log_ratio + 0.0004) - 0.02, 0, 0.40)
+        error = depth_penalty(log_ratio, coverage_weight)
         loss = loss + depth_weight * mx.sum(error * target.valid) / mx.maximum(mx.sum(target.valid), 1)
     return loss
 
@@ -288,7 +307,10 @@ def evaluate(original, model, cameras, holdout, depth_info, gallery):
         after, inv1 = capture(model, target, FULL, depth)
         photo = np.asarray(target.rgb)[0]
         reference = photo.astype(np.float32) / 255
-        metric = lambda prediction: float(-10 * np.log10(np.mean(np.square(reference - prediction))))
+
+        def metric(prediction):
+            return float(-10 * np.log10(np.mean(np.square(reference - prediction))))
+
         pair = {"image": target.name, "initialPsnr": metric(before), "finalPsnr": metric(after)}
         if depth:
             expected = np.asarray(target.inverse_depth)[0]

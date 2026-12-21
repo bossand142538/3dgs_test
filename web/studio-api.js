@@ -1,11 +1,12 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createWriteStream } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { publishedFile } from "./published-file.js";
 
 const exec = promisify(execFile);
 const finished = new Set(["stopped", "done", "error"]);
@@ -24,15 +25,14 @@ function json(res, code, data) {
   res.end(JSON.stringify(data));
 }
 
-// X4 source frames still contain people. Show only rendered X4 previews.
+// Never expose a source frame through the preview endpoint, for either camera.
 const previewSources = {
   detail: ["detail", /^preview-(\d+)\.jpg$/],
   train: ["training", /^preview-(\d+)\.jpg$/],
-  frame: ["frames", /^frame_(\d+)\.jpg$/],
 };
 
-async function latestPreview(folder, isX4) {
-  for (const kind of (isX4 ? ["detail", "train"] : ["detail", "train", "frame"])) {
+async function latestPreview(folder) {
+  for (const kind of Object.keys(previewSources)) {
     const [subdir, pattern] = previewSources[kind];
     const dir = path.join(folder, "reconstruction", subdir);
     const names = await readdir(dir).catch(e => {
@@ -41,22 +41,46 @@ async function latestPreview(folder, isX4) {
     });
     const matches = names.map(name => name.match(pattern)).filter(Boolean)
       .sort((a, b) => Number(b[1]) - Number(a[1]));
-    for (const [file, index] of matches.slice(0, 2)) {
-      // FFmpeg writes frames in place. Wait for a complete JPEG before publishing.
-      if (kind === "frame") {
-        const handle = await open(path.join(dir, file), "r");
-        try {
-          const { size } = await handle.stat();
-          const tail = Buffer.alloc(2);
-          if (size < 2) continue;
-          await handle.read(tail, 0, 2, size - 2);
-          if (tail.readUInt16BE() !== 0xffd9) continue;
-        } finally { await handle.close(); }
-      }
+    if (matches.length) {
+      const [file, index] = matches[0];
       return { kind, file, index: Number(index) };
     }
   }
   return null;
+}
+
+async function completionInfo(folder) {
+  // Historical jobs may have timings but no automated validation.
+  async function report(name) {
+    try {
+      return JSON.parse(await readFile(path.join(folder, "reconstruction", name + ".json"), "utf8"));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    }
+  }
+  const [timings, provenance] = await Promise.all([report("timings"), report("provenance")]);
+  const info = timings ? { timings } : {};
+  if (provenance?.automatic?.renderedViewsOnly) {
+    const [audit, selection, film] = await Promise.all([report("render-audit"), report("selection"), report("preview-audit")]);
+    if (audit && selection) {
+      const test = selection.test;
+      info.automatic = {
+        hasReport: Boolean(provenance.evidence?.["quality-report.md"]),
+        codeStable: provenance.codeStable,
+        revision: provenance.code?.baseCommit?.slice(0, 9),
+        film: film && { frames: film.inspected, flagged: film.flagged, confirmed: film.withBody },
+        background: provenance.automatic.estimatedBackgroundSeeds || 0,
+        floor: provenance.automatic.estimatedFloorSeeds,
+        surfaces: provenance.automatic.estimatedSurfaceSeeds,
+        fromViews: provenance.automatic.multiviewFloorSeeds,
+        views: audit.views, flagged: audit.flagged.length, testViews: test.rgb_views,
+        psnr: test.enhanced.psnr, ssim: test.enhanced.ssim,
+        near: test.enhanced.too_near_percent, far: test.enhanced.too_far_or_missing_percent,
+      };
+    }
+  }
+  return info;
 }
 
 async function workerPid(folder) {
@@ -103,21 +127,22 @@ async function readJob(id, withImage = true) {
     const logs = await readdir(path.join(folder, "reconstruction/logs")).catch(() => []);
     state.detail = logs.includes("project-model.log") ? "กำลังเตรียมตำแหน่งกล้องเสมือน"
       : logs.includes("undistort.log") ? "กำลังปรับภาพตามตำแหน่งกล้อง"
-      : logs.includes("map.log") ? "กำลังคำนวณตำแหน่งกล้องจากจุดที่จับคู่ได้"
+      : logs.includes("map.log") || logs.includes("mapping.log") ? "กำลังคำนวณตำแหน่งกล้องจากจุดที่จับคู่ได้"
       : logs.includes("match.log") ? "กำลังจับคู่จุดระหว่างเฟรม"
       : logs.includes("project-images.log") ? "กำลังสร้างมุมมอง 360° และจับคู่จุดในภาพ"
-      : logs.includes("features.log") ? "กำลังค้นหาจุดเด่นในแต่ละเฟรม"
-      : logs.includes("mask_people.log") ? "กำลังตรวจคนและผู้ถือกล้องจากทั้งสองเลนส์" : "กำลังแยกเฟรมจากวิดีโอ";
+      : logs.includes("features.log") ? (isX4 ? "กำลังค้นหาจุดเด่นในแต่ละเฟรม" : "กำลังคัดจุดเด่นและกันคนออกก่อนจับคู่ภาพ")
+      : logs.includes("mask_people.log") ? (isX4 ? "กำลังตรวจคนและผู้ถือกล้องจากทั้งสองเลนส์" : "กำลังตรวจคนและติดตามการเคลื่อนไหว")
+      : "กำลังคัดเฟรมที่คมชัดตลอดคลิป";
   }
-  if (isX4 && state.stage === "done") {
-    const timings = await readFile(path.join(folder, "reconstruction/timings.json"), "utf8").catch(() => null);
-    if (timings) state.timings = JSON.parse(timings);
-  }
-  if (state.stage === "train" || (isX4 && ["detail", "surface"].includes(state.stage))) {
+  if (state.stage === "done") Object.assign(state, await completionInfo(folder));
+  if (["train", "detail", "surface"].includes(state.stage)) {
     let file = state.stage === "detail" ? "detail.log" : "training.log";
     if (state.stage === "surface") {
       const logs = await readdir(path.join(folder, "reconstruction/logs")).catch(() => []);
-      if (logs.includes("stereo-audit.log")) {
+      if (logs.includes("render-audit.log")) {
+        state.detail = "กำลังตรวจร่องรอยคนในภาพเรนเดอร์";
+        file = null;
+      } else if (logs.includes("comparison.log") || logs.includes("repair-comparison.log")) {
         state.detail = "กำลังเปรียบเทียบภาพและความลึกจากมุมที่กันไว้";
         file = null;
       } else {
@@ -146,12 +171,17 @@ async function readJob(id, withImage = true) {
     if (e.code === "ENOENT") return false;
     throw e;
   });
-  const preview = !withImage || state.stage === "done" ? null : await latestPreview(folder, isX4);
+  if (state.stage === "export") {
+    const logs = await readdir(path.join(folder, "reconstruction/logs")).catch(() => []);
+    if (logs.includes("preview-audit.log")) state.detail = "กำลังตรวจวิดีโอที่ส่งออกและทวนสอบไฟล์";
+    else if (logs.includes("render_flight.log")) state.detail = "กำลังเรนเดอร์วิดีโอจากโมเดลที่ระบบเลือก";
+  }
+  const preview = !withImage || state.stage === "done" ? null : await latestPreview(folder);
   return { ...job, ...state, preview, live };
 }
 
 async function upload(req, res) {
-  const mode = req.headers["x-scene-mode"] || "preview";
+  const mode = req.headers["x-scene-mode"] || "detail";
   if (!["preview", "surface", "detail"].includes(mode)) throw problem(400, "รูปแบบการประมวลผลไม่ถูกต้อง");
   if (req.headers["content-type"] !== "application/octet-stream" || !req.headers["x-video-name"]) {
     throw problem(415, "กรุณาเลือกไฟล์วิดีโอ");
@@ -162,7 +192,7 @@ async function upload(req, res) {
     throw problem(400, "เลือกไฟล์ INSV (Insta360 X4), MP4, MOV, M4V, WebM หรือ MKV");
   }
   const isX4 = /\.insv$/i.test(name);
-  const settings = {};
+  const settings = { resolution: mode === "detail" ? (isX4 ? 1152 : 1600) : (isX4 ? 704 : 960) };
   for (const [header, key] of [["x-frame-count", "frameCount"], ["x-resolution", "resolution"]]) {
     const raw = req.headers[header];
     if (raw === undefined) continue;
@@ -227,6 +257,10 @@ async function handle(req, res) {
     const job=params.get("job"), scene=params.get("scene") || "";
     if ((job && !idPattern.test(job)) || !/^[a-zA-Z0-9_-]{0,64}$/.test(scene)) throw problem(400,"ไม่พบฉาก");
     const folder=job ? path.join(jobs,job,"scene") : path.join(root,"web/public/scene",scene);
+    if (job && params.get("model") === "automatic") {
+      return publishedFile(req, res, path.join(jobs, job), "offline.html", "text/html; charset=utf-8",
+        {download: `splat-studio-${job.slice(0, 8)}.html`});
+    }
     const {offlineViewer}=await import("./offline.js");
     const html=await offlineViewer(folder,params.get("model"));
     res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Content-Disposition":'attachment; filename="splat-studio.html"'});
@@ -274,6 +308,12 @@ async function handle(req, res) {
     res.writeHead(204);
     return res.end();
   }
+  if (req.method === "GET" && parts.length === 5 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "report") {
+    const job = await readJob(parts[3], false);
+    if (job.stage !== "done" || !job.automatic?.hasReport) throw problem(404, "ไม่พบรายงาน");
+    return publishedFile(req, res, path.join(jobs, parts[3]), "quality-report.md",
+      "text/plain; charset=utf-8", {report: true, download: `report-${parts[3]}.md`});
+  }
   if (req.method === "GET" && parts.length === 6 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "live") {
     const folder = path.join(jobs, parts[3], "live");
     const asset = parts[5];
@@ -304,11 +344,7 @@ async function handle(req, res) {
   if (["GET", "HEAD"].includes(req.method) && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "scene") {
     const asset = parts.slice(5).join("/");
     if (/^((preview|surfaces|polished)\.mp4|scene\.json|(model|surfaces|detail|polished)\.(spz|ply)|views\/(?:[ab]_(?:mid|left|right|up|down)\/)?frame_\d+\.webp|texture-views\/(index\.json|k\d{2}\.(bin|webp)))$/.test(asset)) {
-      const file = path.join(jobs, parts[3], "scene", asset);
-      const info = await stat(file);
-      res.writeHead(200, { "Content-Type": types[asset.split(".").at(-1)], "Content-Length": info.size, "X-Content-Type-Options": "nosniff" });
-      if (req.method === "HEAD") return res.end();
-      return pipeline(createReadStream(file), res);
+      return publishedFile(req, res, path.join(jobs, parts[3]), asset, types[asset.split(".").at(-1)]);
     }
   }
   throw problem(404, "ไม่พบรายการ");

@@ -28,7 +28,8 @@ export async function offlineViewer(directory, modelId) {
   const js=[bundle].flat().flatMap(r=>r.output).find(c=>c.type==="chunk").code;
   const [html,css,...licenses]=await Promise.all(["viewer.html","style.css","node_modules/@sparkjsdev/spark/LICENSE","node_modules/three/LICENSE"].map(f=>readFile(path.join(web,f),"utf8")));
   const payload=JSON.stringify({scene,assets,model}).replaceAll("<","\\u003c");
-  return html.replace(/<link rel="icon"[^>]+>/,"")
+  const mark=(await readFile(path.join(web,"public/mark.svg"))).toString("base64");
+  return html.replace(/<link rel="icon"[^>]+>/,`<link rel="icon" href="data:image/svg+xml;base64,${mark}">`)
     .replace(/<link rel="stylesheet"[^>]+>/,()=>"<style>"+css+" .topbar a{display:none}</style>")
     .replace(/<script type="module" src="\/viewer.js"><\/script>/,()=>
       '<script type="application/json" id="embedded-scene">'+payload+'</script>\n<script type="text/plain">'+licenses.join("\n")+'</script>\n<script>'+js.replace(/<\/script/gi,"<\\/script")+'</script>');

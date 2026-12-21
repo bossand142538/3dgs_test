@@ -95,7 +95,10 @@ function updateCard(card, job) {
     loadAngles(job, card).catch(() => { /* Keep the cube placeholder and the viewer link. */ });
   }
   card.dataset.stage = job.stage;
-  card.querySelector(".stage").textContent = labels[job.stage] || job.stage;
+  const automatic = Boolean(job.automatic?.hasReport);
+  card.dataset.recorded = String(automatic);
+  const stage = card.querySelector(".stage");
+  stage.textContent = done ? (automatic ? "อัตโนมัติ" : "งานเดิม") : (labels[job.stage] || job.stage);
   const link = card.querySelector(".launch");
   const label = done ? "เปิด 3D" : "ดูพรีวิว";
   link.hidden = !done && !job.live;
@@ -129,17 +132,30 @@ function renderDetails() {
   if (!job) return manage.close();
   el("scene-name").textContent = job.name;
   const sampling = /\.insv$/i.test(job.name) ? "จังหวะ" : "เฟรม";
+  const auto = job.automatic;
   const entries = [
     ["สถานะ", labels[job.stage] || job.stage],
     ["สร้างเมื่อ", new Date(job.created).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })],
     ["ขนาดวิดีโอ", sizeText(job.size)],
     ["คุณภาพ", { preview: "พรีวิว", surface: "ปรับผิว", detail: "ละเอียด" }[job.mode]],
-    ["ความถี่", job.frameRate && `${job.frameRate} ${sampling}/วินาที`],
+    ["ความถี่ที่ขอ", job.frameRate && `${job.frameRate} ${sampling}/วินาที`],
     ["จำนวนภาพ", job.frameCount && `${job.frameCount} ${sampling}`],
     ["ความละเอียดด้านยาว", job.resolution && `${job.resolution} px`],
+    ["ที่มาของฉาก", job.stage === "done" && (auto?.hasReport ? "ระบบสร้างอัตโนมัติ ใช้เฉพาะภาพจากโมเดล" : "ไม่มีรายงานยืนยันขั้นตอนอัตโนมัติ")],
+    ["โค้ดเมื่อเริ่มและจบ", auto && (auto.codeStable ? "ตรงกัน" : "ตรวจสอบรายงาน")],
+    ["รุ่นโค้ดเมื่อเริ่ม", auto?.revision],
+    ["จัดตำแหน่งกล้อง", auto && job.timings && `${job.timings.registered} จาก ${job.timings.sampled} ${sampling}`],
+    ["มุมที่ระบบแจ้งว่าอาจมีคน", auto && `${auto.flagged} จาก ${auto.views} มุมที่ตรวจ`],
+    ["ตรวจพรีวิว", auto?.film?.frames && `${auto.film.frames} เฟรม · แจ้งเตือน ${auto.film.flagged} · พบโครงร่างร่วม ${auto.film.confirmed}`],
+    ["คุณภาพมุมทดสอบ", auto?.testViews && `${auto.psnr.toFixed(2)} dB PSNR · ${auto.ssim.toFixed(3)} SSIM (${auto.testViews} มุม)`],
+    ["ผิวใกล้เกินไป", Number.isFinite(auto?.near) && `${auto.near.toFixed(2)}%`],
+    ["ผิวไกลเกินไปหรือขาด", Number.isFinite(auto?.far) && `${auto.far.toFixed(2)}%`],
+    ["เติมพื้นจากหลายมุม", Number.isFinite(auto?.fromViews) && `${auto.fromViews.toLocaleString("th-TH")} จุด`],
+    ["ประมาณผิวที่ถูกบัง", Number.isFinite(auto?.floor) && `พื้น ${auto.floor.toLocaleString("th-TH")} จุด · ผิวอื่น ${auto.surfaces.toLocaleString("th-TH")} จุด`],
+    ["เติมช่องโปร่งด้านหลัง", auto?.background > 0 && `${auto.background.toLocaleString("th-TH")} จุด`],
     ["เตรียมภาพและความลึก", elapsed(job.timings?.prepareSeconds)],
     ["เทรนโมเดล", elapsed(job.timings?.trainingSeconds)],
-    ["ปรับผิวและตรวจผล", job.timings?.mode !== "preview" && elapsed(job.timings?.refinementAndEvaluationSeconds)],
+    ["ปรับผิวและตรวจผล", elapsed(job.timings?.refinementAndEvaluationSeconds)],
     ["ส่งออก", elapsed(job.timings?.exportSeconds)],
     ["เวลารวม", elapsed(job.timings?.totalSeconds)],
   ];
@@ -152,6 +168,10 @@ function renderDetails() {
     field.textContent = value;
     el("metadata").append(key, field);
   }
+  const report = el("quality-report");
+  report.hidden = !auto?.hasReport;
+  if (!report.hidden) report.href = `/api/jobs/${encodeURIComponent(job.id)}/report`;
+  else report.removeAttribute("href");
   const link = el("browse");
   link.href = cards.get(job.id).querySelector(".launch").href;
   link.textContent = job.stage === "done" ? "เปิดฉาก" : "ดูพรีวิว";

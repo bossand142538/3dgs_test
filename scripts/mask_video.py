@@ -1,0 +1,168 @@
+"""Build perspective masks and transform them through the actual COLMAP cameras."""
+
+import argparse
+import json
+import subprocess
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pycolmap
+from PIL import Image
+from temporal_masks import with_neighbors
+
+
+def protect_clipped_foreground(mask):
+    """Complete truncated silhouettes at a lower corner, e.g. an isolated shoulder."""
+    h, w = mask.shape
+    count, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+    output = mask.copy()
+    for x, y, width, height, area in stats[1:count]:
+        if (
+            y + height < h - 2
+            or min(x, w - x - width) > 0.045 * w
+            or width < 0.065 * w
+            or width > 0.27 * w
+            or width < 1.35 * height
+            or area < 0.002 * w * h
+        ):
+            continue
+        # Bound extrapolation and leave the rest of the frame intact.
+        reach = int(min(0.22 * h, 0.85 * width))
+        left = max(0, x - width // 3)
+        right = min(w, x + width + width // 3)
+        output[max(0, y - reach) : h, left:right] = 255
+    return output
+
+
+def segment(work):
+    start = time.monotonic()
+    cv2.setNumThreads(1)
+    photos = sorted((work / "frames").glob("frame_*.jpg"))
+    target = work / "feature-masks"
+    target.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="human-masks-") as d:
+        binary = Path(d) / "mask"
+        subprocess.run(
+            [
+                "swiftc",
+                "-O",
+                "-D",
+                "PERSPECTIVE",
+                Path(__file__).with_name("person_masks.swift"),
+                "-o",
+                binary,
+            ],
+            check=True,
+        )
+
+        def batch(frames):
+            output = [Path(d) / (p.name + ".png") for p in frames]
+            args = [(im, im, f) for im, f in zip(frames, output, strict=True)]
+            subprocess.run([binary, *(k for triplet in args for k in triplet)], check=True)
+            rows = []
+            for path, photo in zip(output, frames, strict=True):
+                mask = cv2.imread(str(path), 0)
+                if mask is None:
+                    raise FileNotFoundError(path)
+                people = np.uint8(mask > 64) * 255
+                people = cv2.dilate(people, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+                rows.append(protect_clipped_foreground(people))
+                path.unlink()
+            return rows
+
+        masks = []
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for results in pool.map(batch, [photos[i : i + 24] for i in range(0, len(photos), 24)]):
+                masks.extend(results)
+                print(
+                    f"{len(masks)}/{len(photos)} person masks {time.monotonic() - start:.1f}s",
+                    flush=True,
+                )
+
+    def thumbnail(index):
+        frame = cv2.imread(str(photos[index]), cv2.IMREAD_REDUCED_GRAYSCALE_4)
+        if frame is None:
+            raise FileNotFoundError(photos[index])
+        return cv2.resize(frame, masks[index].shape[::-1], interpolation=cv2.INTER_LINEAR)
+
+    times = [int(p.stem.split("_")[-1]) for p in photos]
+    max_gap = max(2, np.median(np.diff(times)) * 2.5)
+    report = {}
+    with ThreadPoolExecutor(5) as pool:
+        # Use compact thumbnails for tracking. Limit peak memory on long clips.
+        for start_at in range(0, len(photos), 48):
+            begin, end = max(0, start_at - 1), min(len(photos), start_at + 49)
+            images = list(pool.map(thumbnail, range(begin, end)))
+            original = masks[begin:end]
+
+            def save(i):
+                photo = photos[i]
+                with Image.open(photo) as image:
+                    size = image.size
+                tracked = with_neighbors(images, original, i - begin, times[begin:end], max_gap)
+                valid = cv2.resize(255 - tracked, size, interpolation=cv2.INTER_NEAREST)
+                if not cv2.imwrite(str(target / (photo.name + ".png")), valid):
+                    raise OSError(f"Cannot write mask {photo.name}")
+                return photo.name, float(np.mean(tracked > 0))
+
+            report.update(pool.map(save, range(start_at, min(start_at + 48, len(photos)))))
+    (work / "people.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(
+        f"{sum(p > 0 for p in report.values())} masked, mean area {np.mean(list(report.values())):.4f}"
+    )
+
+
+def undistort_map(camera, target):
+    """Map target pixel centers to distorted frame coordinates on the source lens."""
+    w, h = target.width, target.height
+    mx = np.empty((h, w, 2), "f4")
+    for i in range(0, h, 96):
+        y, x = np.mgrid[i : min(i + 96, h), :w]
+        uv = np.stack((x, y), -1).reshape(-1, 2) + 0.5
+        rays = target.cam_from_img(uv)
+        xyz = np.column_stack([rays, np.ones(len(rays))])
+        src = camera.img_from_cam(xyz)
+        mx[i : i + 96] = (src - 0.5).reshape(-1, w, 2)
+    return mx
+
+
+def undistort(work):
+    cv2.setNumThreads(1)
+    src = pycolmap.Reconstruction(work / (work / "sparse-model.txt").read_text().strip())
+    model = pycolmap.Reconstruction(work / "colmap/sparse")
+    out = work / "colmap/masks"
+    out.mkdir(parents=True, exist_ok=True)
+    ids = {im.name: im.camera_id for im in src.images.values()}
+
+    @lru_cache(maxsize=4)
+    def mapping(cid, mid):
+        return undistort_map(src.cameras[cid], model.cameras[mid])
+
+    def process(im):
+        path = work / "feature-masks" / (im.name + ".png")
+        mask = cv2.imread(str(path), 0)
+        if mask is None:
+            raise FileNotFoundError(path)
+        uv = mapping(ids[im.name], im.camera_id)
+        good = cv2.remap(mask, uv, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        if not cv2.imwrite(str(out / path.name), np.uint8(good >= 254) * 255):
+            raise OSError(f"Cannot store mask {path.name}")
+
+    for pair in {(ids[im.name], im.camera_id) for im in model.images.values()}:
+        mapping(*pair)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(process, model.images.values()))
+    print("Mapped", len(model.images), "masks")
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("work", type=Path)
+    cli.add_argument("--undistort", action="store_true")
+    args = cli.parse_args()
+    (undistort if args.undistort else segment)(args.work)

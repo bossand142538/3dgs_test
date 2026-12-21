@@ -9,9 +9,9 @@ const presets = {
     countLabel: "เฟรมต่อวินาที",
     countHelp: "เพิ่มจำนวนเฟรมเพื่อเก็บภาพถี่ขึ้น",
     modes: {
-      preview: { rate: 4, resolution: 960, help: "สร้างฉากได้เร็วที่สุด" },
-      surface: { rate: 5, resolution: 960, help: "ปรับผิวและเก็บพรีวิวเดิมไว้เปรียบเทียบ" },
-      detail: { rate: 8, resolution: 1280, help: "ปรับผิวและเทรนเพิ่มเพื่อเก็บรายละเอียด" },
+      preview: { rate: 4, resolution: 960, limit: 176, help: "คัดเฟรมและตัดคนที่ตรวจพบออกเพื่อดูฉากเบื้องต้น" },
+      surface: { rate: 5, resolution: 960, limit: 300, help: "ตัดคนที่ตรวจพบออก แล้วตรวจความลึกจากหลายมุมเพื่อลดจุดลอย" },
+      detail: { rate: 8, resolution: 1600, limit: 448, help: "ระบบคัดเฟรมคม ตัดคนที่ตรวจพบ เติมผิวจากหลายมุม และตรวจผลอัตโนมัติ" },
     },
   },
   x4: {
@@ -21,7 +21,7 @@ const presets = {
     modes: {
       preview: { rate: 1, resolution: 704, help: "ตัดคนที่ตรวจพบออกจากทั้งสองเลนส์ แล้วสร้างฉากแบบเร็ว" },
       surface: { rate: 2, resolution: 704, help: "ตัดคนที่ตรวจพบออก แล้วใช้ความลึกจากหลายมุมช่วยลดจุดลอย" },
-      detail: { rate: 3, resolution: 960, help: "ตัดคนที่ตรวจพบออก เทรนที่ความละเอียดสูง และตรวจจุดลอยจากหลายมุม" },
+      detail: { rate: 3, resolution: 1152, help: "ระบบคัดภาพคู่จากสองเลนส์ ตัดคนที่ตรวจพบ เติมผิว และตรวจจุดลอยอัตโนมัติ" },
     },
   },
 };
@@ -117,7 +117,7 @@ create.oncancel = event => { if (uploading) event.preventDefault(); };
 create.onclose = () => {
   clearFile();
   message();
-  document.querySelector('input[value="preview"]').checked = true;
+  document.querySelector('input[value="detail"]').checked = true;
   applySource("normal");
   el("advanced").open = false;
 };
@@ -173,6 +173,12 @@ function updateRateHint() {
   const seconds = el("clip").duration;
   const hasDuration = sourceType === "normal" && Number.isFinite(seconds);
   const count = Math.ceil(rate * (hasDuration ? seconds : 60));
+  const limit = presets[sourceType].modes[mode()].limit;
+  if (limit && Number.isFinite(count) && count > 0) {
+    const selected = hasDuration ? Math.min(limit, count) : limit;
+    el("frame-help").textContent = `คัดภาพตลอดคลิป สูงสุด ${selected.toLocaleString("th-TH")} เฟรม`;
+    return;
+  }
   el("frame-help").textContent = Number.isFinite(count) && count > 0
     ? `ประมาณ ${count.toLocaleString("th-TH")} ${unit}${hasDuration ? "ตลอดคลิป" : "ต่อนาที"}`
     : presets[sourceType].countHelp;

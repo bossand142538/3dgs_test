@@ -49,8 +49,9 @@ def dominant_floor(points, centers, down, timestamps):
 def collect_floor(depth_dir, rows, cameras):
     samples = []
     times = []
-    down_rows = [row for row in rows if "_down/" in row["view"]]
-    mid = [cam.viewmat[1, :3] for cam in cameras if "_mid/" in cam.image_name]
+    perspective = bool(cameras) and all("/" not in cam.image_name for cam in cameras)
+    down_rows = [row for row in rows if perspective or "_down/" in row["view"]]
+    mid = [cam.viewmat[1, :3] for cam in cameras if perspective or "_mid/" in cam.image_name]
     if not mid or len({row["capture"] for row in down_rows}) < 6:
         return None
     indices = (
@@ -61,6 +62,13 @@ def collect_floor(depth_dir, rows, cameras):
         with np.load(depth_dir / Path(row["view"]).with_suffix(".npz")) as field:
             z = field["depth"]
             y, x = np.nonzero(z)
+            if perspective:
+                # Perspective cameras have no dedicated nadir view. Restrict
+                # floor hypotheses to downward-looking rays near the lower edge.
+                keep = y > z.shape[0] * .75
+                y, x = y[keep], x[keep]
+                if not len(x):
+                    continue
             choose = np.linspace(0, len(x) - 1, min(256, len(x)), dtype=int)
             y, x = y[choose], x[choose]
             ray = np.column_stack([x, y, np.ones(len(x))]) @ np.linalg.inv(field["K"]).T
@@ -68,7 +76,11 @@ def collect_floor(depth_dir, rows, cameras):
                 (ray * z[y, x, None] - field["translation"]) @ field["rotation"]
             )
             times.extend([row["capture"]] * len(x))
+    if len(samples) < 6:
+        return None
     down = np.mean(mid, axis=0)
+    if np.linalg.norm(down) < .75:
+        return None
     centers = np.array([-cam.viewmat[:3, :3].T @ cam.viewmat[:3, 3] for cam in cameras])
     return dominant_floor(np.concatenate(samples), centers, down, np.asarray(times))
 
@@ -78,6 +90,8 @@ def fill_floor(model, cameras, depth_dir, info, masks, degree, size):
     from refine_room import FIELDS, camera_batch_arrays, model_from, render
 
     train = [cam for cam in cameras if cam.image_name not in info["holdout"]]
+    if not any("_down/" in cam.image_name for cam in train):
+        return model, 0
     plane = collect_floor(depth_dir, info["maps"], train)
     if plane is None:
         return model, 0

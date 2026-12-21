@@ -14,7 +14,7 @@ from x4.stereo_seeds import capture, load_depth
 from x4.train_x4 import image_rgba
 
 
-def training_evidence(cameras, split, depth_dir, render_size):
+def training_evidence(cameras, split, depth_dir, render_size, on_depth=None):
     info = json.loads((depth_dir / "metrics.json").read_text())
     held = set(split["holdout_capture_indices"])
     withheld = {name for name in cameras if capture(name) in held}
@@ -40,7 +40,9 @@ def training_evidence(cameras, split, depth_dir, render_size):
             or not set(peers) <= available
         ):
             raise ValueError(f"Expected independent X4 training cameras for {name}")
-        load_depth(depth_dir, cameras[name], info["size"], render_size)
+        depth = load_depth(depth_dir, cameras[name], info["size"], render_size)
+        if on_depth is not None:
+            on_depth(name, depth)
         checked.add(name)
         rows.append({"view": name, "peers": peers, "capture": capture(name)})
     return {"split": "train", "holdout": sorted(withheld), "maps": rows}
@@ -59,118 +61,176 @@ def soften_foreground(logits, front, seen):
     return updated, int(suspect.sum())
 
 
-def refine(work, training, output, steps):
+def save_stage(folder, model, degree, maximum, report):
+    """Publish a complete checkpoint and its summary only in a new directory."""
+    from studio_checkpoint import save_checkpoint
+
+    name = "trained_model_params.npz"
+    folder.mkdir(parents=True, exist_ok=True)
+    if (folder / name).exists() or (folder / "training_summary.json").exists():
+        raise ValueError(f"Refusing to replace a previous model at {folder}")
+    if model is not None:
+        tmp = folder / "pending.npz"
+        save_checkpoint(tmp, model, "sh", degree, maximum, report)
+        tmp.replace(folder / name)
+    pending = folder / "training_summary.tmp"
+    pending.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    pending.replace(folder / "training_summary.json")
+
+
+def complete_scene(work, model, valid, info, active, size, masks, split):
+    """Remove people and complete supported surfaces before optional depth fitting."""
+    from x4.floor_support import fill_floor
+    from x4.patch_fitting import tune
+    from x4.person_evidence import remove_residuals
+    from x4.repair import repair
+
+    model, filled = fill_floor(model, valid, work / "stereo", info, masks, active, size)
+    floor_count = model.means.shape[1]
+    model, occlusions = repair(work, model, active)
+    if occlusions["volumes"]:
+        model = tune(
+            model,
+            occlusions,
+            valid,
+            set(info["holdout"]),
+            masks,
+            (size, split.get("height", size)),
+            active,
+            expected_base=floor_count - occlusions["removed"],
+        )
+    corrected = 0
+    if not occlusions["volumes"] and (work / "moving").is_dir():
+        train_times = {capture(c.image_name) for c in valid} - set(split["holdout_capture_indices"])
+        model, corrected = remove_residuals(work, model, train_times)
+    return model, dict(
+        interpolatedSeeds=filled,
+        personColorsReplaced=corrected,
+        occlusionRepair=occlusions,
+        splats=int(model.means.shape[1]),
+    )
+
+
+def refit(work, scene, model, info, valid, masks, active, report):
+    """Update existing splats in place without growing, dropping or reordering them."""
     from functools import partial
 
     import mlx.core as mx
-    from refine_room import (
-        FILE_FIELDS,
-        load_colmap_scene,
-        model_from,
-        save_model_parameters_npz,
-    )
     from refine_surfaces import fit
-    from x4.floor_support import fill_floor
-    from x4.person_evidence import remove_residuals
     from x4.training_runtime import MetalAdam
+    from x4.trajectory import soften_haze
+
+    if report["depthCaptures"] < 3:
+        report.update(reason="insufficient independent stereo captures")
+        return None
+    rig = (work / "moving").is_dir()
+    depth = work / "stereo"
+    xyz = np.asarray(model.means)[0]
+    logits = np.asarray(model.opacity_logits)
+    radius = np.exp(np.asarray(model.log_scales)[0].max(axis=1))
+    front, seen = free_space_votes(xyz, radius, depth, info)
+    updated, count = soften_foreground(logits, front, seen)
+    haze = 0
+    if rig:
+        adjusted, haze = soften_haze(work, xyz, radius, logits, valid, info)
+        # Do not apply both reductions to the same splat.
+        updated = np.minimum(updated, adjusted)
+        count = int(np.count_nonzero(updated < logits))
+    report.update(softenedSplats=count, nearCameraSplats=haze)
+    print(json.dumps(report), flush=True)
+    if count > 0.12 * len(radius):
+        report.update(reason="excessive free-space contradictions")
+        return None
+    if not count and not report["steps"]:
+        report.update(reason="no foreground contradictions")
+        return None
+    model.opacity_logits = mx.array(updated)
+    if report["steps"]:
+        # Perspective ground at grazing angles needs extra coverage. On rigs,
+        # preserve the appearance when only a subset of directions is revisited.
+        report.update(
+            coverageWeight=0.0 if rig else 2.15,
+            depthWeight=0.12 if rig else 0.115,
+            appearanceStep=0.32 if rig else 1.0,
+        )
+        fit(
+            model,
+            valid,
+            (report["width"], report["height"]),
+            depth,
+            info,
+            report["steps"],
+            active,
+            scene.scene_scale,
+            False,
+            rgba_reader=partial(image_rgba, mask_dir=masks),
+            depth_weight=report["depthWeight"],
+            optimizer=MetalAdam,
+            coverage_weight=report["coverageWeight"],
+            appearance_step=report["appearanceStep"],
+        )
+    if model.means.shape[1] != report["splats"]:
+        raise ValueError("Depth fitting changed the number of repaired splats")
+    report.update(applied=True)
+    return model
+
+
+def refine(work, training, output, steps, repair_output=None):
+    import mlx.core as mx
+    from refine_room import FILE_FIELDS, load_colmap_scene, model_from
+    from verify_scene import digest
 
     start = perf_counter()
     name = "trained_model_params.npz"
-    if (
-        steps < 0
-        or (output / name).exists()
-        or (output / "training_summary.json").exists()
-    ):
-        raise ValueError(
-            "Use a fresh output directory and nonnegative refinement steps"
-        )
+    if steps < 0 or repair_output == output:
+        raise ValueError("Expected non-negative steps and separate checkpoint paths")
     source = json.loads((training / "training_summary.json").read_text())
     split = json.loads((training / "split.json").read_text())
     size = source["width"]
+    height = source["height"]
     if (
         source["normalize_world_space"]
         or source["dataset_type"] != "colmap"
-        or size != source["height"]
+        or height != split.get("height", split["size"])
         or size != split["size"]
     ):
         raise ValueError(
-            "Expected a calibrated X4 checkpoint in the original COLMAP coordinate system"
+            "Expected a calibrated checkpoint in the original COLMAP coordinate system"
         )
-    dataset, depth = work / "colmap", work / "stereo"
-    scene = load_colmap_scene(dataset, 1, size, size, normalize_world_space=False)
+    dataset = work / "colmap"
+    scene = load_colmap_scene(dataset, 1, size, height, normalize_world_space=False)
     cameras = {c.image_name: c for c in scene.cameras}
-    info = training_evidence(cameras, split, depth, size)
-    maps = info["maps"]
-    times = {row["capture"] for row in maps}
-    report = {
-        "width": size,
-        "height": size,
-        "normalize_world_space": False,
-        "steps": steps,
-        "depthMaps": len(maps),
-        "depthCaptures": len(times),
-        "applied": False,
-    }
-    output.mkdir(parents=True, exist_ok=True)
-    if len(times) < 3:
-        report.update(reason="insufficient independent stereo captures")
-    else:
-        mx.set_cache_limit(2 * 1024**3)
-        with np.load(training / name) as data:
-            arrays = [data[k] for k in FILE_FIELDS]
-            active, maximum = int(data["active_sh_degree"]), int(data["max_sh_degree"])
-        xyz, _, log_scales, _, _, logits = arrays
-        radius = np.exp(log_scales[0].max(axis=1))
-        front, seen = free_space_votes(xyz[0], radius, depth, info)
-        arrays[-1], count = soften_foreground(logits, front, seen)
-        report.update(splats=len(radius), softenedSplats=count)
-        print(json.dumps(report), flush=True)
-        if count > 0.12 * len(radius):
-            report.update(reason="excessive free-space contradictions")
-        elif not count and not steps:
-            report.update(reason="no foreground contradictions")
-        else:
-            model = model_from(arrays)
-            if steps:
-                valid = [
-                    c
-                    for c in scene.cameras
-                    if c.image_name not in split["fully_masked_views"]
-                ]
-                fit(
-                    model,
-                    valid,
-                    (size, size),
-                    depth,
-                    info,
-                    steps,
-                    active,
-                    scene.scene_scale,
-                    False,
-                    rgba_reader=partial(image_rgba, mask_dir=dataset / "masks"),
-                    depth_weight=0.12,
-                    optimizer=MetalAdam,
-                )
-                model, filled = fill_floor(
-                    model, valid, depth, info, dataset / "masks", active, size
-                )
-                train_times = {capture(c.image_name) for c in valid} - set(
-                    split["holdout_capture_indices"]
-                )
-                model, corrected = remove_residuals(work, model, train_times)
-                report.update(
-                    interpolatedSeeds=filled,
-                    personColorsReplaced=corrected,
-                    splats=int(model.means.shape[1]),
-                )
-            report.update(applied=True)
-            tmp = output / "pending.npz"
-            save_model_parameters_npz(tmp, model, "sh", active, maximum, report)
-            tmp.replace(output / name)
+    info = training_evidence(cameras, split, work / "stereo", (size, height))
+    mx.set_cache_limit(2 * 1024**3)
+    with np.load(training / name) as data:
+        model = model_from([data[k] for k in FILE_FIELDS])
+        active, maximum = int(data["active_sh_degree"]), int(data["max_sh_degree"])
+    valid = [c for c in scene.cameras if c.image_name not in split["fully_masked_views"]]
+    masks = work / "colmap-stereo/masks"
+    if not masks.is_dir():
+        masks = dataset / "masks"
+    model, repair = complete_scene(work, model, valid, info, active, size, masks, split)
+    base = dict(
+        width=size,
+        height=height,
+        normalize_world_space=False,
+        steps=0,
+        depthMaps=len(info["maps"]),
+        depthCaptures=len({row["capture"] for row in info["maps"]}),
+        softenedSplats=0,
+        nearCameraSplats=0,
+        onlyRepair=True,
+        applied=True,
+        **repair,
+        seconds=round(perf_counter() - start, 2),
+    )
+    report = dict(base, steps=steps, onlyRepair=False, applied=False)
+    if repair_output is not None:
+        save_stage(repair_output, model, active, maximum, base)
+        report["orderedBaseSHA256"] = digest(repair_output / name)
+    result = refit(work, scene, model, info, valid, masks, active, report)
     report["seconds"] = round(perf_counter() - start, 2)
-    pending = output / "training_summary.tmp"
-    pending.write_text(json.dumps(report, indent=2) + "\n")
-    pending.replace(output / "training_summary.json")
+    save_stage(output, result, active, maximum, report)
     return report
 
 
@@ -179,4 +239,5 @@ if __name__ == "__main__":
     for key in ("work", "training", "output"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--steps", type=int, default=600)
+    parser.add_argument("--repair-output", type=Path)
     print(json.dumps(refine(**vars(parser.parse_args()))), flush=True)

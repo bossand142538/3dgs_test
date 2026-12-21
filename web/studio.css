@@ -116,7 +116,9 @@ main:has(.empty) .toolbar { display: none }
 }
 .launch svg { width: 17px; height: 17px }
 .launch:hover .launch-badge, .launch:focus-visible .launch-badge { background: #21211f; color: white }
-#gallery:not(.list) [data-stage=done] .stage, .list .launch-badge { display: none }
+#gallery:not(.list) [data-stage=done] .stage { left: auto; right: 13px }
+[data-stage=done][data-recorded=false] .stage::before { background: #85837d }
+.list .launch-badge { display: none }
 [data-stage=done] .launch { align-items: flex-start }
 .angles { display: flex; gap: 5px; padding: 10px 3px 3px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #bcbab2 transparent }
 .angles:empty { display: none }
@@ -192,6 +194,12 @@ dl { padding-block: 18px; border-block: 1px solid var(--line); font-size: 14px }
 dt { color: var(--muted) }
 dd { text-align: right; font-weight: 600 }
 #remove { padding: 10px }
+#manage { width: min(94%, 560px); max-height: 93dvh; overflow: auto }
+#manage dl { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) }
+#manage dd { overflow-wrap: anywhere }
+#manage .manage-actions { flex-wrap: wrap }
+#quality-report { font-size: 14px; color: var(--ink); text-underline-offset: 3px }
+#quality-report:hover { color: var(--accent) }
 #browse { margin-left: auto; min-height: 41px }
 
 @media (min-width: 941px) and (max-width: 1250px) {

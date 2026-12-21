@@ -2,6 +2,13 @@
 from fractions import Fraction
 
 
+def holdout_positions(count, interval=13):
+    """Reserve every orientation at the same physical exposure."""
+    if interval<2 or count<2:
+        raise ValueError("Need at least two distinct captures")
+    return range(min(interval//2,(count-1)//2),count,interval)
+
+
 def sampling_plan(stream, duration, requested):
     count = stream.get("nb_frames")
     if str(count).isdigit() and int(count) > 1:

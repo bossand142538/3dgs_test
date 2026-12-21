@@ -1,6 +1,7 @@
 """Build white-is-excluded masks for the raw, upright, square X4 lens frames on macOS."""
 
 import argparse
+import json
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -10,113 +11,7 @@ import cv2
 import numpy as np
 
 # Vision ships its person segmentation model with macOS.
-SWIFT = r"""
-import AppKit
-import CoreML
-import Vision
-import ImageIO
-
-let context = CIContext(options: [.useSoftwareRenderer: true])
-let args = Array(CommandLine.arguments.dropFirst())
-let detector = VNDetectHumanRectanglesRequest()
-detector.upperBodyOnly = true
-for pos in stride(from: 0, to: args.count, by: 3) {
-    try autoreleasepool {
-        let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: args[pos]) as CFURL, nil)!
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                        kCGImageSourceThumbnailMaxPixelSize: 896]
-        let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)!
-        func segmented(_ input: CGImage, detail: Bool = false) throws -> CGImage {
-        let request = VNGeneratePersonSegmentationRequest()
-        request.qualityLevel = detail ? .balanced : .accurate
-        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        if #available(macOS 14.0, *) {
-            let devices = try request.supportedComputeStageDevices
-            for (stage, options) in devices {
-                if let device = options.first(where: { if case .neuralEngine = $0 { return true }; return false }) {
-                    request.setComputeDevice(device, for: stage)
-                } else if let cpu = options.first(where: { if case .cpu = $0 { return true }; return false }) {
-                    request.setComputeDevice(cpu, for: stage)
-                }
-            }
-        }
-        try VNImageRequestHandler(cgImage: input).perform([request])
-        guard let mask = request.results?.first?.pixelBuffer else { fatalError("Vision produced no mask") }
-        let maskImage = CIImage(cvPixelBuffer: mask)
-        let cg = context.createCGImage(maskImage, from: maskImage.extent,
-                                       format: .L8, colorSpace: CGColorSpaceCreateDeviceGray())!
-        return cg
-        }
-
-        let w = image.width, h = image.height
-        let canvas = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
-                               space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-        let full = CGRect(x: 0, y: 0, width: w, height: h)
-        canvas.draw(try segmented(image), in: full)
-        canvas.setBlendMode(.lighten)
-        // Smaller people disappear at full-lens scale. Sweep overlapping
-        // horizon tiles on the SfM image and segment each detection once.
-        let sfm = CGImageSourceCreateWithURL(URL(fileURLWithPath: args[pos+1]) as CFURL, nil)!
-        let photo = CGImageSourceCreateImageAtIndex(sfm, 0, nil)!
-        let bounds = CGRect(x: 0, y: 0, width: photo.width, height: photo.height)
-        let scale = CGFloat(w) / bounds.width
-        var boxes: [(Float, CGRect)] = []
-        func detect(_ size: CGFloat, top: CGFloat, count: Int) throws {
-            let side = bounds.width * size
-            for i in 0..<count {
-                let tile = CGRect(x: CGFloat(i) * (bounds.width - side) / CGFloat(count-1),
-                                  y: bounds.height * top, width: side, height: side).integral
-                guard let crop = photo.cropping(to: tile) else { continue }
-                try VNImageRequestHandler(cgImage: crop).perform([detector])
-                for person in detector.results ?? [] where person.confidence >= 0.61 {
-                    let b = VNImageRectForNormalizedRect(person.boundingBox, crop.width, crop.height)
-                    let box = CGRect(x: tile.minX + b.minX, y: tile.minY + tile.height - b.maxY,
-                                     width: b.width, height: b.height)
-                    boxes.append((person.confidence, box))
-                }
-            }
-        }
-        try detect(0.40, top: 0.40, count: 5)  // near
-        try detect(0.20, top: 0.44, count: 9)  // distant
-        try detect(0.40, top: 0.525, count: 2) // foreshortened lens edges
-        func outputRect(_ r: CGRect) -> CGRect {
-            CGRect(x: scale*r.minX, y: scale*(bounds.height-r.maxY),
-                   width: scale*r.width, height: scale*r.height)
-        }
-        canvas.setFillColor(gray: 1, alpha: 1)
-        var accepted: [CGRect] = []
-        for (_, box) in boxes.sorted(by: { $0.0 > $1.0 }) {
-            if accepted.contains(where: { $0.contains(CGPoint(x: box.midX, y: box.midY)) }) { continue }
-            accepted.append(box)
-            let width = max(2.8 * box.width, 1.9 * box.height)
-            let rect = CGRect(x: box.midX - width/2, y: box.minY - 0.35 * box.height,
-                              width: width, height: 2.85 * box.height).integral.intersection(bounds)
-            guard let crop = photo.cropping(to: rect) else { continue }
-            canvas.draw(try segmented(crop, detail: true), in: outputRect(rect))
-            // Legs near the edge of a fisheye lens can extend past the torso crop.
-            // Union a second, wider segmentation without erasing the first mask.
-            if abs(box.midX - bounds.midX) > bounds.width * 0.25,
-               box.height >= bounds.height * 0.05, width < 2.7 * box.height {
-                let wide = CGRect(x: box.midX - 1.35 * box.height,
-                                  y: box.minY - 0.35 * box.height,
-                                  width: 2.7 * box.height, height: 2.85 * box.height)
-                           .integral.intersection(bounds)
-                if let detail = photo.cropping(to: wide) {
-                    canvas.draw(try segmented(detail, detail: true), in: outputRect(wide))
-                }
-            }
-            // Protect the detected head and torso even when segmentation
-            // omits clothes or a seated person's back.
-            canvas.fill(outputRect(box.insetBy(dx: -0.22 * box.width, dy: -0.08 * box.height)))
-        }
-        let cg = canvas.makeImage()!
-        let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: args[pos+2]) as CFURL,
-                                                  "public.png" as CFString, 1, nil)!
-        CGImageDestinationAddImage(dest, cg, nil)
-        guard CGImageDestinationFinalize(dest) else { fatalError("failed to write mask") }
-    }
-}
-"""
+SWIFT = (Path(__file__).resolve().parents[1] / "person_masks.swift").read_text()
 SIZE = 800
 THUMB = 200
 
@@ -281,9 +176,25 @@ def make_masks(root, stride):
             for count in pool.map(segment, batches):
                 done += count
                 print(f"{done}/{len(records)} masks", flush=True)
+        rectified = 0
+        if (root / "sfm/calibrated-rig.json").is_file():
+            if __package__:
+                from .rectified_masks import augment
+            else:
+                from rectified_masks import augment
+            rectified = augment(root, records, temp, binary)
     if (root / "sfm/images").is_dir():
         for lens in ("a", "b"):
             apply_masks(root, lens, [path for side, _, path in records if side == lens])
+
+    report = {}
+    for lens, image, mask in records:
+        data = cv2.imread(str(mask), 0)
+        if data is None:
+            raise FileNotFoundError(mask)
+        report[f"{lens}/frame_{int(image.stem):05d}.jpg"] = float(np.mean(data > 0))
+    (root / "people.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"{rectified} lens images supplemented by rectification", flush=True)
 
 
 if __name__ == "__main__":

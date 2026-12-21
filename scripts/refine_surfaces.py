@@ -2,7 +2,7 @@
 import argparse
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
+from functools import lru_cache, partial
 import json
 from pathlib import Path
 import shutil
@@ -48,7 +48,8 @@ def refinement_targets(train, order, size, depth_dir, depth_names, rgba_reader):
 
 
 def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale, rgb_only,
-        preview_phase="surface", step_offset=0, *, rgba_reader=None, depth_weight=.24, optimizer=Adam):
+        preview_phase="surface", step_offset=0, *, rgba_reader=None, depth_weight=.24,
+        optimizer=Adam, coverage_weight=0.0, appearance_step=1.0):
     depth_names = {row["view"] for row in info["maps"]}
     train = [c for c in cameras if c.image_name not in info["holdout"]]
 
@@ -60,8 +61,14 @@ def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale
     order[::2] = schedule(np.arange(len(train)), len(order[::2]))
     order[1::2] = schedule([i for i, c in enumerate(train) if c.image_name in depth_names], len(order[1::2]))
     proxy = mx.zeros((1, 1, model.means.shape[1], 2))
-    grad = mx.value_and_grad(training_loss)
+    grad = mx.value_and_grad(partial(training_loss, coverage_weight=coverage_weight))
     rates = (min(.0002, max(scene_scale, 1e-3) * .000012), .0007, .0016, .0018, .00009, .009)
+    if not 0 < appearance_step <= 1:
+        raise ValueError("Appearance update must be in (0, 1]")
+    # When only a fraction of the cameras can be revisited during refinement,
+    # preserve the well-trained colors and locations. Let opacity correct rays
+    # in front of validated surfaces at the usual rate.
+    rates = tuple(value * appearance_step for value in rates[:-1]) + rates[-1:]
     optimizers = [optimizer(learning_rate=rate) for rate in rates]
     targets = refinement_targets(train, order, size, depth_dir, () if rgb_only else depth_names, rgba_reader)
     for i, target in enumerate(targets):

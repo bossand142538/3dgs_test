@@ -108,11 +108,11 @@
     <fieldset id="quality">
       <legend>คุณภาพ</legend>
       <div id="scene-mode">
-        <label><input type="radio" name="mode" value="preview" checked>
+        <label><input type="radio" name="mode" value="preview">
           <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-8z"/></svg>พรีวิว</label>
         <label><input type="radio" name="mode" value="surface">
           <svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>ปรับผิว</label>
-        <label><input type="radio" name="mode" value="detail">
+        <label><input type="radio" name="mode" value="detail" checked>
           <svg viewBox="0 0 24 24"><path d="M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9zM19 2v6m-3-3h6"/></svg>ละเอียด</label>
       </div>
       <small id="mode-help"></small>
@@ -134,7 +134,7 @@
     <form method="dialog" class="dialog-title"><h2 id="manage-title">รายละเอียดฉาก</h2><button aria-label="ปิด"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
     <b id="scene-name"></b>
     <dl id="metadata"></dl>
-    <div class="manage-actions"><button id="remove"></button><a class="primary" id="browse" hidden></a></div>
+    <div class="manage-actions"><button id="remove"></button><a id="quality-report" download hidden>ดาวน์โหลดรายงาน</a><a class="primary" id="browse" hidden></a></div>
   </dialog>
   <dialog id="guide" aria-labelledby="guide-title">
     <form method="dialog" class="dialog-title"><h2 id="guide-title">วิธีถ่ายวิดีโอ</h2><button aria-label="ปิด"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
