@@ -3,46 +3,39 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f6f5f1">
-    <link rel="icon" type="image/png" href="/favicon.png">
-    <title>Pipeline · Splat Viewer</title>
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" type="image/svg+xml" href="/mark.svg">
+    <title>ขั้นตอน · Splat Studio</title>
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/pipeline.css">
   </head>
   <body>
-    <header class="topbar studio-bar">
+    <header class="topbar">
       <div class="topbar-inner">
-        <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Splat Studio</a>
+        <a class="brand" href="./" aria-label="Splat Studio"><span class="brand-mark" aria-hidden="true"></span><span>Splat Studio</span></a>
         <nav class="site-nav" aria-label="หน้าหลัก">
-          <a href="./">นำเข้าวิดีโอ</a>
-          <a href="./viewer.html">โมเดล 3D</a>
-          <a href="./pipeline.html" aria-current="page">Pipeline</a>
+          <a href="./#jobs">ฉากของฉัน</a>
         </nav>
+        <h1 id="job-title">ขั้นตอนปรับฉากเต็ม</h1>
+        <span class="status" id="pipeline-status" data-state="loading" role="status">กำลังอ่านสถานะ</span>
       </div>
     </header>
     <main class="workspace">
-      <div class="page-heading">
-        <div>
-          <h1 id="job-title">ขั้นตอนปรับฉากเต็ม</h1>
-          <p>สถานะและภาพจากงานที่ประมวลผลในเครื่อง</p>
-        </div>
-        <span class="status" id="pipeline-status" data-state="loading" role="status">กำลังอ่านสถานะ</span>
-      </div>
-      <nav class="site-nav pipeline-jobs" aria-label="งานประมวลผล">
+      <nav class="pipeline-jobs" aria-label="งานประมวลผล">
         <a id="job-room" href="./pipeline.html" aria-current="page">ฉากเต็ม</a>
         <a id="job-chair" href="./pipeline.html?job=chair">แยกเก้าอี้</a>
       </nav>
       <div class="pipeline-grid">
         <nav class="pipeline-card steps" aria-label="ขั้นตอนประมวลผล">
-          <h2>Pipeline</h2>
+          <h2>ขั้นตอน</h2>
           <div id="pipeline-steps" class="pipeline-steps"></div>
-          <button type="button" class="follow-step" id="follow">ตามขั้นตอนปัจจุบัน</button>
+          <button type="button" class="follow-step" id="follow">ติดตามขั้นตอนล่าสุด</button>
           <p id="updated" class="updated"></p>
         </nav>
         <section class="pipeline-card stage" aria-labelledby="stage-title">
           <div class="stage-header">
             <div>
-              <h2 id="stage-title">กำลังอ่านสถานะ</h2>
+              <h2 id="stage-title">รอข้อมูล</h2>
               <p id="stage-detail"></p>
             </div>
             <span id="stage-status" class="stage-status"></span>

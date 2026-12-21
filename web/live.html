@@ -3,28 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="/favicon.png">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/mark.svg">
   <title>พรีวิว 3D · Splat Studio</title>
-  <link rel="stylesheet" href="./studio.css">
+  <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./live.css">
 </head>
 <body>
-  <header><div class="bar wrap">
-    <a href="./" class="brand"><span class="mark" aria-hidden="true"></span>Splat Studio</a>
-    <a href="./#jobs">กลับไปงานของฉัน</a>
-  </div></header>
-  <main class="wrap">
-    <div class="live-title"><div><h1>พรีวิว 3D</h1><p id="filename"></p></div>
-      <a id="finished" class="primary" hidden>เปิดโมเดลที่เสร็จแล้ว</a></div>
-    <section class="card live-card" aria-label="สำรวจฉากระหว่างประมวลผล">
-      <div class="live-stage"><span id="stage" role="status">กำลังโหลดงาน…</span><span id="revision"></span></div>
-      <div id="live-viewport" aria-label="ฉากสามมิติ"><p id="notice" role="status">กำลังโหลดพรีวิว…</p></div>
-      <div class="live-tools"><button id="overview" disabled>ดูภาพรวม</button>
-        <label>มุมกล้อง <select id="shot" disabled><option value="">เลือกมุมที่ถ่าย</option></select></label>
-        <label><input type="checkbox" id="poses" checked disabled> แสดงตำแหน่งกล้อง</label>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" aria-label="Splat Studio"><span class="brand-mark" aria-hidden="true"></span><span>Splat Studio</span></a>
+      <nav class="site-nav" aria-label="หน้าหลัก"><a href="./#jobs">ฉากของฉัน</a></nav>
+      <h1 id="filename">พรีวิว 3D</h1>
+      <span class="status" id="stage" role="status">กำลังโหลด…</span>
+      <a id="finished" class="button" hidden>เปิดฉาก 3D <svg viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    </div>
+  </header>
+  <main class="viewer">
+    <section id="live-viewport" class="viewport" aria-label="สำรวจฉากระหว่างประมวลผล">
+      <p id="notice" class="notice glass" role="status">กำลังโหลดพรีวิว…</p>
+      <div class="viewport-actions glass">
+        <button id="overview" class="tool" disabled>
+          <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>ภาพรวม
+        </button>
+        <label class="tool"><input type="checkbox" id="poses" checked disabled> ตำแหน่งกล้อง</label>
       </div>
     </section>
-    <p class="live-help">ลากเพื่อหมุน · ลากด้วยปุ่มขวาหรือสองนิ้วเพื่อเลื่อน · หมุนล้อหรือจีบนิ้วเพื่อซูม</p>
+    <div class="live-tools">
+      <label for="shot">มุมกล้อง</label>
+      <select id="shot" disabled><option value="">เลือกมุมที่ถ่าย</option></select>
+      <span id="revision"></span>
+      <div class="view-help">
+        <span><kbd>ลาก</kbd> หมุน</span><span><kbd>เลื่อน</kbd> ซูม</span><span><kbd>ลากขวา</kbd> เลื่อนมุม</span>
+      </div>
+    </div>
   </main>
   <script type="module" src="./live.js"></script>
 </body>

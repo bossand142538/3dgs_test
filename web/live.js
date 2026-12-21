@@ -31,13 +31,13 @@ function cameraOutlines(cameras, radius) {
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
-  return new LineSegments(geometry, new LineBasicMaterial({ color: 0x8febba }));
+  return new LineSegments(geometry, new LineBasicMaterial({ color: 0xff9059 }));
 }
 
 function createView(meta, geometry, renderer) {
   const viewport = el("live-viewport");
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-  renderer.setClearColor(0x17211f);
+  renderer.setClearColor(0x232322);
   const canvas = renderer.domElement;
   canvas.setAttribute("aria-label", "พรีวิวสามมิติแบบโต้ตอบ");
   viewport.prepend(canvas);
@@ -138,6 +138,8 @@ async function poll() {
   try {
     const state = await getJson("state");
     el("filename").textContent = state.name;
+    el("filename").title = state.name;
+    el("stage").dataset.state = state.stage === "done" ? "ready" : state.stage;
     el("stage").textContent = stages[state.stage] || state.stage;
     const finished = ["done", "error", "stopped"].includes(state.stage);
     if (state.stage === "done") {
@@ -164,6 +166,8 @@ async function poll() {
     again = !finished;
   } catch (error) {
     if (error.status === 404) {
+      el("stage").textContent = "ไม่พบงาน";
+      el("stage").dataset.state = "error";
       notice("ไม่พบงานนี้");
       again = false;
     } else {

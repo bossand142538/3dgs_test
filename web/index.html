@@ -3,66 +3,150 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f5f5">
-  <link rel="icon" href="/favicon.png">
-  <title>Splat Studio · สร้างฉาก 3 มิติ</title>
+  <meta name="theme-color" content="#f7f6f3">
+  <link rel="icon" href="/mark.svg">
+  <title>ฉากของฉัน · Splat Studio</title>
   <link rel="stylesheet" href="./studio.css">
   <script>if (new URLSearchParams(location.search).has("scene")) location.replace("./viewer.html" + location.search + location.hash);</script>
 </head>
 <body>
-  <header><div class="bar wrap">
-    <a href="./" class="brand"><span class="mark" aria-hidden="true"></span>Splat Studio</a>
-    <nav aria-label="เมนูหลัก"><a href="#jobs">งานของฉัน</a></nav>
-  </div></header>
-  <main class="wrap">
-    <h1>สร้างฉาก 3 มิติ</h1>
-    <p class="intro">เปลี่ยนวิดีโอที่ถ่ายรอบวัตถุหรือสถานที่ให้เป็นโมเดลที่หมุนดูได้</p>
-    <div class="workspace">
-      <section class="import card" aria-labelledby="import-title">
-        <h2 id="import-title">นำเข้าวิดีโอ</h2>
-        <input id="file" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.insv" hidden>
-        <div id="dropzone">
-          <div id="empty">
-            <span class="film" aria-hidden="true">▶</span>
-            <strong>ลากวิดีโอมาวางที่นี่</strong>
-            <button id="choose" type="button">เลือกไฟล์จากเครื่อง</button>
-          </div>
-          <div id="selected" hidden>
-            <video id="clip" controls playsinline preload="metadata" aria-label="วิดีโอที่เลือก"></video>
-            <div class="file-details"><span><b id="filename"></b><small id="filemeta"></small></span><button id="change" type="button">เปลี่ยนไฟล์</button></div>
-          </div>
-        </div>
-        <p class="formats">INSV (Insta360 X4 สองเลนส์), MP4, MOV, M4V, WebM, MKV</p>
-        <label class="surface-option">วิธีสร้างโมเดล
-          <select id="scene-mode">
-            <option value="preview" selected>เร็ว · พรีวิว</option>
-            <option value="surface">ลดฝุ่นและเติมผิว</option>
-            <option value="detail">ละเอียด · ปรับผิวและเทรนเพิ่ม</option>
-          </select>
-        </label>
-        <p class="formats" id="mode-help">เทรนพรีวิวจากเฟรมที่กระจายตลอดคลิป</p>
-        <div class="training-options">
-          <label for="frame-rate"><span id="count-label">เฟรมต่อวินาที</span>
-            <input id="frame-rate" type="number" inputmode="decimal" min="0" step="any" value="4" required aria-describedby="frame-help">
-          </label>
-          <label for="resolution">ความละเอียดเทรน (ด้านยาว)
-            <select id="resolution"></select>
-          </label>
-        </div>
-        <p class="formats" id="frame-help">เลือกภาพตามความถี่ที่กำหนดตลอดคลิป</p>
-        <p id="feedback" role="status" hidden></p>
-        <progress id="upload-progress" aria-label="ความคืบหน้าการนำเข้า" max="100" hidden></progress>
-        <div class="submit-row"><span>ประมวลผลบนเครื่องนี้</span><button id="submit" class="primary" disabled>สร้างโมเดล 3 มิติ</button></div>
-      </section>
-      <aside class="guide card">
-        <div class="guide-photo"><img src="/capture-guide.webp" alt="ตัวอย่างเฟรมเก้าอี้ที่ถ่ายให้เห็นทั้งวัตถุและบริเวณรอบข้าง"><span aria-hidden="true" class="corners"></span></div>
-        <div class="guide-text"><h2>ถ่ายอย่างไรให้ขึ้นรูปได้ดี</h2>
-        <p>เดินวนรอบวัตถุช้า ๆ โดยให้วัตถุอยู่ในเฟรมตลอด ให้แต่ละมุมเห็นรายละเอียดซ้อนกัน</p>
-        <p>เลือกฉากที่มีแสงสม่ำเสมอ หลีกเลี่ยงกระจก วัตถุเคลื่อนไหว และการซูมระหว่างถ่าย</p></div>
-      </aside>
+  <header>
+    <div class="wrap bar">
+      <a href="./" class="brand"><img src="/mark.svg" width="34" height="34" alt="">Splat Studio</a>
+      <span id="connection" role="status">กำลังเชื่อมต่อ</span>
+      <button id="tips">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3h.01"/></svg>
+        วิธีถ่ายวิดีโอ
+      </button>
     </div>
-    <section id="jobs" class="section" aria-labelledby="jobs-title"><h2 id="jobs-title" tabindex="-1">งานของฉัน</h2><p id="job-notice" role="status">กำลังโหลดรายการงาน…</p><div id="job-list"></div></section>
+  </header>
+
+  <main class="wrap" id="jobs" aria-labelledby="jobs-title">
+    <div class="toolbar">
+      <h1 id="jobs-title" tabindex="-1">ฉากของฉัน <span id="count"></span></h1>
+      <search>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+        <input id="search" type="search" placeholder="ค้นหาฉาก" aria-label="ค้นหาฉาก" autocomplete="off">
+        <kbd>/</kbd>
+      </search>
+      <label class="order">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M3 11h8M3 16h5M17 10v10m-4-4 4 4 4-4"/></svg>
+        <select id="sort" aria-label="เรียงตาม">
+          <option value="recent">ล่าสุด</option>
+          <option value="oldest">เก่าสุด</option>
+          <option value="name">ชื่อฉาก</option>
+        </select>
+        <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+      <div class="switch" role="group" aria-label="มุมมอง">
+        <button id="grid" aria-label="ตาราง" title="ตาราง" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </button>
+        <button id="list" aria-label="รายการ" title="รายการ" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></svg>
+        </button>
+      </div>
+    </div>
+    <input id="file" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.insv" hidden>
+    <section id="gallery" aria-label="สร้างและเปิดฉาก">
+      <button id="choose" aria-label="เลือกวิดีโอเพื่อสร้างฉาก 3D">
+        <span class="art" aria-hidden="true"><img src="/camera.webp" alt=""></span>
+        <span class="create-title">สร้างฉาก 3D</span>
+        <span class="drop-hint">ลากวิดีโอมาวางที่นี่</span>
+        <span class="primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>
+          เลือกวิดีโอ
+        </span>
+        <span class="formats">MP4 · MOV · M4V · WebM · MKV · INSV</span>
+      </button>
+      <p id="job-notice" role="status" hidden></p>
+      <div id="job-list"></div>
+    </section>
   </main>
+
+  <template id="job-card">
+    <article class="job">
+      <div class="cover">
+        <svg class="placeholder" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+        <img class="poster" alt="" loading="lazy">
+        <span class="stage"></span>
+        <span class="duration" hidden></span>
+        <span class="caption" hidden></span>
+        <a class="launch" hidden>
+          <span class="launch-badge">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+            <span class="open-label"></span>
+          </span>
+        </a>
+      </div>
+      <div class="angles" role="group" aria-label="เลือกมุมกล้อง"></div>
+      <div class="info">
+        <div class="description"><h2></h2><small></small></div>
+        <button class="more" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg>
+        </button>
+      </div>
+      <p class="detail" hidden></p>
+    </article>
+  </template>
+
+  <div id="dropzone" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>
+    วางวิดีโอที่นี่
+  </div>
+
+  <dialog id="create" aria-labelledby="create-title">
+    <div class="dialog-title">
+      <h2 id="create-title">สร้างฉากใหม่</h2>
+      <button id="cancel" aria-label="ยกเลิก"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg></button>
+    </div>
+    <video id="clip" controls playsinline preload="metadata" aria-label="วิดีโอที่เลือก"></video>
+    <div class="file-details">
+      <div class="description"><b id="filename"></b><small id="filemeta"></small></div>
+      <button id="change">เปลี่ยนไฟล์</button>
+    </div>
+    <fieldset id="quality">
+      <legend>คุณภาพ</legend>
+      <div id="scene-mode">
+        <label><input type="radio" name="mode" value="preview" checked>
+          <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-13h-8z"/></svg>พรีวิว</label>
+        <label><input type="radio" name="mode" value="surface">
+          <svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>ปรับผิว</label>
+        <label><input type="radio" name="mode" value="detail">
+          <svg viewBox="0 0 24 24"><path d="M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9zM19 2v6m-3-3h6"/></svg>ละเอียด</label>
+      </div>
+      <small id="mode-help"></small>
+    </fieldset>
+    <details id="advanced">
+      <summary>ตั้งค่าเพิ่มเติม<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="training-options">
+        <label><span id="count-label"></span><input id="frame-rate" type="number" inputmode="decimal" min="0" step="any" required aria-describedby="frame-help"></label>
+        <label>ความละเอียด<select id="resolution"></select></label>
+      </div>
+      <small id="frame-help"></small>
+    </details>
+    <p id="feedback" role="status" hidden></p>
+    <progress id="upload-progress" aria-label="ความคืบหน้าการนำเข้า" max="100" hidden></progress>
+    <button id="submit" class="primary" disabled>เริ่มสร้างฉาก <svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+  </dialog>
+
+  <dialog id="manage" aria-labelledby="manage-title">
+    <form method="dialog" class="dialog-title"><h2 id="manage-title">รายละเอียดฉาก</h2><button aria-label="ปิด"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
+    <b id="scene-name"></b>
+    <dl id="metadata"></dl>
+    <div class="manage-actions"><button id="remove"></button><a class="primary" id="browse" hidden></a></div>
+  </dialog>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <form method="dialog" class="dialog-title"><h2 id="guide-title">วิธีถ่ายวิดีโอ</h2><button aria-label="ปิด"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
+    <img src="/capture-guide.webp" alt="ตัวอย่างการจัดวัตถุให้อยู่ในเฟรม" loading="lazy">
+    <ul><li>เดินช้า ๆ รอบวัตถุ ให้เห็นทั้งชิ้นตลอดคลิป</li><li>ใช้แสงสม่ำเสมอ ไม่ซูมระหว่างถ่าย</li><li>เลี่ยงกระจกและวัตถุเคลื่อนไหว</li></ul>
+    <small>MP4 · MOV · M4V · WebM · MKV · INSV (Insta360 X4)</small>
+  </dialog>
+  <dialog id="invalid" aria-labelledby="invalid-title">
+    <form method="dialog" class="dialog-title"><h2 id="invalid-title">เลือกวิดีโออีกครั้ง</h2><button aria-label="ปิด"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
+    <p id="reason"></p>
+    <button id="retry" class="primary">เลือกไฟล์ใหม่</button>
+  </dialog>
   <script type="module" src="./studio.js"></script>
 </body>
 </html>

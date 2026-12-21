@@ -30,6 +30,9 @@ const sceneRoot = snapshot ? null : new URL(jobId ? `/api/jobs/${jobId}/scene/` 
 const asset = (file) => snapshot ? snapshot.assets[file] : new URL(file, sceneRoot).href;
 
 byId("pipeline-link").hidden = Boolean(sceneId || jobId);
+byId("downloads").addEventListener("click", (event) => {
+  if (event.target.closest("a")) byId("downloads").hidePopover();
+});
 
 function updateStatus(label, state) {
   status.textContent = label;
@@ -52,7 +55,7 @@ function showStats(meta) {
   const title = meta.title || "เก้าอี้สำนักงาน";
   document.title = `${title} · Splat Studio`;
   byId("scene-title").textContent = title;
-  byId("source-filename").textContent = video.name || "input.mp4";
+  byId("scene-title").title = title;
   byId("video-name").textContent = video.name || "input.mp4";
   byId("video-info").textContent = `${video.width} × ${video.height} · ${video.duration.toFixed(1)} วินาที`;
   byId("frames").textContent = `${number.format(stats.frames)} / ${number.format(stats.sampledFrames)}`;
@@ -100,8 +103,6 @@ function showModelStats(model, evalFrames) {
   const filename = model.download || model.model;
   download.href = asset(filename);
   download.download = filename;
-  download.classList.toggle("button-secondary", Boolean(model.glb));
-  download.lastChild.textContent = model.glb ? " PLY" : " ดาวน์โหลด PLY";
   download.hidden = !model.download;
   const packed = byId("download-spz");
   packed.hidden = Boolean(snapshot) || !model.model?.endsWith(".spz");
@@ -112,6 +113,7 @@ function showModelStats(model, evalFrames) {
   offline.href = "/api/offline?" + new URLSearchParams(jobId ? {job:jobId,model:model.id} : {scene:sceneId || "",model:model.id});
   offline.download = (sceneId || jobId || "scene") + ".html";
   downloadGlb.hidden = !model.glb;
+  byId("export").hidden = !document.querySelector("#downloads a:not([hidden])");
   if (model.glb) {
     downloadGlb.href = asset(model.glb);
     downloadGlb.download = model.glb;
@@ -149,11 +151,17 @@ async function readMetadata() {
 async function start() {
   const meta = await readMetadata();
   const variants = modelOptions(meta);
-  if (meta.preview && !snapshot) { byId("flight").hidden=false; byId("flight").href=asset(meta.preview); }
-  const home = meta.shots.find((shot) => shot.name === meta.homeView);
+  if (meta.preview && !snapshot) {
+    byId("flight").hidden = false;
+    byId("flight").href = asset(meta.preview);
+    byId("export").hidden = false;
+  }
+  const home = meta.shots.find((shot) => shot.name === meta.homeView) || meta.shots[0];
+  const requestedShot = new URLSearchParams(location.search).get("shot");
+  const initialShot = meta.shots.find((shot) => shot.name === requestedShot) || home;
   const shots = renderTimeline(meta.shots);
   showStats(meta);
-  poster.src = asset(home.image);
+  poster.src = asset(initialShot.image);
   poster.hidden = false;
 
   if (!variants.length) {
@@ -172,7 +180,7 @@ async function start() {
   showModelStats(variants.find((item) => item.id === meta.defaultModel) || variants[0], meta.evalFrames);
   const renderer = new WebGLRenderer({ alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-  const sceneBackground = new Color("#181d1c");
+  const sceneBackground = new Color("#232322");
   const isolatedBackground = new Color("#888d81");
   renderer.setClearColor(sceneBackground, 1);
   renderer.domElement.setAttribute("aria-label", `โมเดล 3 มิติแบบโต้ตอบ · ${meta.title || "เก้าอี้สำนักงาน"}`);
@@ -182,10 +190,10 @@ async function start() {
   const scene = new Scene();
   const camera = new PerspectiveCamera(55, 1, meta.radius * 0.006, meta.radius * 50);
   camera.up.fromArray(meta.up);
-  camera.position.fromArray(home.position);
+  camera.position.fromArray(initialShot.position);
   const focus = new Vector3().fromArray(meta.focus);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.fromArray(home.target);
+  controls.target.fromArray(initialShot.target);
   controls.cursor.copy(focus);
   controls.minDistance = meta.radius * 0.22;
   controls.maxDistance = meta.radius * 2.4;
@@ -197,7 +205,7 @@ async function start() {
 
   let pending = false;
   let ready = false;
-  let currentShot = home;
+  let currentShot = initialShot;
   let previousTime = 0;
   const textureInput = byId("view-textures");
   const textures = meta.viewTextures && createViewTextures(asset(meta.viewTextures), requestRender, () => {
@@ -223,9 +231,20 @@ async function start() {
   scene.add(spark);
 
   function select(name) {
-    for (const [shotName, button] of shots) {
-      button.setAttribute("aria-pressed", String(shotName === name));
+    const strip = byId("views");
+    const selected = shots.get(name);
+    if (selected?.getAttribute("aria-pressed") === "true") return;
+    strip.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+    if (selected) {
+      selected.setAttribute("aria-pressed", "true");
+      const bounds = strip.getBoundingClientRect();
+      const tile = selected.getBoundingClientRect();
+      if (tile.left < bounds.left || tile.right > bounds.right) {
+        strip.scrollLeft += tile.left - bounds.left - (bounds.width - tile.width) / 2;
+      }
     }
+    const index = selected ? meta.shots.indexOf(currentShot) + 1 : "–";
+    byId("shot-number").textContent = `${index} / ${shots.size}`;
   }
 
   function spin(enabled) {
@@ -407,18 +426,24 @@ async function start() {
     button.disabled = false;
   }
 
+  function stepCamera(direction) {
+    const index = meta.shots.indexOf(currentShot);
+    goToShot(meta.shots[(index + direction + meta.shots.length) % meta.shots.length]);
+  }
+  byId("prev").onclick = () => stepCamera(-1);
+  byId("next").onclick = () => stepCamera(1);
+  byId("prev").disabled = byId("next").disabled = meta.shots.length < 2;
   window.addEventListener("keydown", e => {
     if (!ready || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input,select,textarea")) return;
     if (!["ArrowLeft","ArrowRight"].includes(e.key)) return;
     e.preventDefault();
-    const index = meta.shots.indexOf(currentShot);
-    goToShot(meta.shots[(index+(e.key==="ArrowRight"?1:-1)+meta.shots.length)%meta.shots.length]);
+    stepCamera(e.key === "ArrowRight" ? 1 : -1);
   });
   ready = true;
   controls.enabled = true;
   byId("walk").disabled = false;
   walk.set(meta.walk ?? /\.insv$/i.test(meta.video.name));
-  goToShot(home);
+  goToShot(initialShot);
   new ResizeObserver(resize).observe(viewport);
   renderer.domElement.hidden = false;
   poster.hidden = true;

@@ -3,93 +3,105 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f6f5f1">
-    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" type="image/svg+xml" href="/mark.svg">
     <meta name="description" content="สำรวจโมเดล 3D Gaussian Splatting จากวิดีโอในเครื่อง">
     <title>โมเดล 3 มิติ · Splat Studio</title>
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <header class="topbar studio-bar">
+    <header class="topbar">
       <div class="topbar-inner">
-        <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Splat Studio</a>
+        <a class="brand" href="./" aria-label="Splat Studio"><span class="brand-mark" aria-hidden="true"></span><span>Splat Studio</span></a>
         <nav class="site-nav" aria-label="หน้าหลัก">
-          <a href="./">นำเข้าวิดีโอ</a>
-          <a href="./#jobs">งานของฉัน</a>
-          <a href="./#examples">ฉากตัวอย่าง</a>
-          <a id="pipeline-link" href="./pipeline.html">Pipeline</a>
+          <a href="./#jobs">ฉากของฉัน</a>
+          <a id="pipeline-link" href="./pipeline.html">ขั้นตอน</a>
         </nav>
+        <h1 id="scene-title">โมเดล 3 มิติ</h1>
         <span id="status" class="status" role="status" data-state="loading">กำลังโหลด</span>
+        <button class="icon-button" popovertarget="scene-info" title="ข้อมูลโมเดล" aria-label="ข้อมูลโมเดล">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+        </button>
+        <button id="export" class="button" popovertarget="downloads" aria-label="ส่งออก" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>
+          ส่งออก
+          <svg class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
       </div>
     </header>
 
-    <main class="workspace">
-      <div class="page-heading">
-        <div>
-          <h1 id="scene-title">โมเดล 3 มิติ</h1>
-          <p>โมเดล 3D Gaussian Splatting จาก <code id="source-filename">…</code></p>
-        </div>
-        <div class="download-actions" aria-label="ดาวน์โหลดโมเดล">
-          <a id="download" class="button download button-secondary" download="chair.ply" hidden><span aria-hidden="true">↓</span> PLY</a>
-          <a id="offline" class="button button-secondary" download hidden>ดาวน์โหลด HTML ออฟไลน์</a>
-          <a id="download-spz" class="button button-secondary" download hidden>SPZ</a>
-          <a id="flight" class="button button-secondary" hidden>วิดีโอพรีวิว</a>
-          <a id="download-glb" class="button download" download hidden><span aria-hidden="true">↓</span> ดาวน์โหลด GLB</a>
-        </div>
-      </div>
+    <aside id="scene-info" popover aria-labelledby="info-heading">
+      <h2 id="info-heading">ข้อมูลโมเดล</h2>
+      <p class="source"><strong id="video-name">…</strong><small id="video-info">วิดีโอต้นฉบับ</small></p>
+      <dl class="stats">
+        <div><dt id="frames-label">เฟรมที่จัดตำแหน่งได้</dt><dd id="frames">—</dd></div>
+        <div><dt>จุด 3D จาก COLMAP</dt><dd id="points">—</dd></div>
+        <div><dt>Reprojection error เฉลี่ย</dt><dd id="error">—</dd></div>
+        <div><dt id="resolution-label">ความละเอียดที่เทรน</dt><dd id="resolution">—</dd></div>
+        <div><dt>Gaussian splats</dt><dd id="splats">—</dd></div>
+        <div hidden><dt>จุดลอยที่คัดออก</dt><dd id="pruned">—</dd></div>
+        <div hidden><dt>จุดเพิ่มจากสเตอริโอ</dt><dd id="stereo-seeds">—</dd></div>
+        <div hidden><dt>จุดเติมช่องว่างจากระนาบ</dt><dd id="plane-seeds">—</dd></div>
+        <div><dt id="steps-label">รอบเทรน</dt><dd id="steps">—</dd></div>
+        <div id="quality" hidden><dt id="quality-label">PSNR ทดสอบที่ 1080p</dt><dd id="psnr">—</dd></div>
+        <div><dt>ประมวลผล</dt><dd id="engine">—</dd></div>
+      </dl>
+    </aside>
+    <div id="downloads" popover aria-label="ดาวน์โหลดโมเดล">
+      <a id="download" download="chair.ply" hidden>PLY</a>
+      <a id="download-spz" download hidden>SPZ</a>
+      <a id="download-glb" download hidden>GLB</a>
+      <a id="offline" download hidden>HTML ออฟไลน์</a>
+      <a id="flight" hidden>วิดีโอพรีวิว</a>
+    </div>
 
-      <div class="workspace-grid">
-        <section class="preview" aria-label="พรีวิวโมเดล 3 มิติ">
-          <div id="viewport" class="viewport">
-            <img id="poster" class="poster" alt="" hidden>
-            <div class="viewport-chrome">
-              <span id="view-label" class="view-label"><i aria-hidden="true"></i> มุมมอง 3 มิติ</span>
-              <div id="model-picker" class="model-picker" role="group" aria-label="เปรียบเทียบโมเดล" hidden></div>
-              <button type="button" id="fullscreen" class="tool fullscreen" aria-label="เต็มจอ" title="เต็มจอ" disabled>⛶</button>
-            </div>
-            <div id="notice" class="notice" role="status">
-              <span id="notice-text">กำลังโหลดโมเดล…</span>
-              <progress id="load-progress" hidden></progress>
-              <button type="button" id="reload" class="tool" hidden>ลองโหลดอีกครั้ง</button>
-            </div>
-            <div class="viewport-actions" aria-label="ตัวควบคุมมุมมอง">
-              <button type="button" id="walk" class="tool" aria-pressed="false" disabled>เดิน WASD</button>
-              <button type="button" id="reset" class="tool" disabled>↺ <span>มุมเริ่มต้น</span></button>
-              <button type="button" id="orbit" class="tool" aria-pressed="false" disabled>⟳ <span>หมุนอัตโนมัติ</span></button>
-            </div>
-          </div>
-          <div class="view-help">
-            <span><kbd>ลาก</kbd> <span id="drag-help">หมุน</span></span>
-            <span><kbd>เลื่อน</kbd> <span id="wheel-help">ซูม</span></span>
-            <span id="pan-help"><kbd>ลากขวา</kbd> เลื่อนมุมมอง</span>
-            <label id="texture-option" hidden><input id="view-textures" type="checkbox"> ใช้รายละเอียดจากภาพถ่ายในเว็บ</label>
-            <span id="texture-error" role="status" hidden>โหลดภาพถ่ายไม่สำเร็จ</span>
-          </div>
-        </section>
-
-        <aside class="scene-info" aria-labelledby="info-title">
-          <h2 id="info-title">ข้อมูลโมเดล</h2>
-          <p class="source"><span class="source-icon" aria-hidden="true">▷</span><span><strong id="video-name">…</strong><small id="video-info">วิดีโอต้นฉบับ</small></span></p>
-          <dl class="stats">
-            <div><dt id="frames-label">เฟรมที่จัดตำแหน่งได้</dt><dd id="frames">—</dd></div>
-            <div><dt>จุด 3D จาก COLMAP</dt><dd id="points">—</dd></div>
-            <div><dt>Reprojection error เฉลี่ย</dt><dd id="error">—</dd></div>
-            <div><dt id="resolution-label">ความละเอียดที่เทรน</dt><dd id="resolution">—</dd></div>
-            <div><dt>Gaussian splats</dt><dd id="splats">—</dd></div>
-            <div hidden><dt>จุดลอยที่คัดออก</dt><dd id="pruned">—</dd></div>
-            <div hidden><dt>จุดเพิ่มจากสเตอริโอ</dt><dd id="stereo-seeds">—</dd></div>
-            <div hidden><dt>จุดเติมช่องว่างจากระนาบ</dt><dd id="plane-seeds">—</dd></div>
-            <div><dt id="steps-label">รอบเทรน</dt><dd id="steps">—</dd></div>
-            <div id="quality" hidden><dt id="quality-label">PSNR ทดสอบที่ 1080p</dt><dd id="psnr">—</dd></div>
-            <div><dt>ประมวลผล</dt><dd id="engine">—</dd></div>
-          </dl>
-        </aside>
-      </div>
+    <main class="viewer">
+      <section id="viewport" class="viewport" aria-label="พรีวิวโมเดล 3 มิติ">
+        <img id="poster" class="poster" alt="" hidden>
+        <div class="viewport-chrome">
+          <span id="view-label" class="glass">มุมมอง 3 มิติ</span>
+          <div id="model-picker" class="model-picker glass" role="group" aria-label="เปรียบเทียบโมเดล" hidden></div>
+          <button id="fullscreen" class="glass icon-button" aria-label="เต็มจอ" title="เต็มจอ" disabled>
+            <svg viewBox="0 0 24 24"><path d="M9 4H4v5m0 6v5h5m6 0h5v-5m0-6V4h-5"/></svg>
+          </button>
+        </div>
+        <div id="notice" class="notice glass" role="status">
+          <span id="notice-text">กำลังโหลดโมเดล…</span>
+          <progress id="load-progress" hidden></progress>
+          <button id="reload" class="tool" hidden>ลองอีกครั้ง</button>
+        </div>
+        <div class="viewport-actions glass" role="group" aria-label="ตัวควบคุมมุมมอง">
+          <button id="reset" class="tool" disabled>
+            <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg>
+            มุมเริ่มต้น
+          </button>
+          <button id="orbit" class="tool" aria-pressed="false" disabled>
+            <svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="4" ry="8"/><path d="M5 8Q1 10 2 13C4 19 22 18 22 12q0-2-3-4M6 13l-1 4-4 1"/></svg>
+            หมุนอัตโนมัติ
+          </button>
+          <button id="walk" class="tool" aria-pressed="false" title="เดินด้วย WASD" disabled>
+            <svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="1.8"/><path d="m5 13 2-4 5-2 4 5 4 1m-8-6-2 7 6 3 1 5m-7-8-2 5-4 2"/></svg>
+            เดิน
+          </button>
+        </div>
+      </section>
 
       <section class="timeline" aria-labelledby="views-title">
         <div class="timeline-heading">
-          <h2 id="views-title">มุมกล้องจากวิดีโอ</h2>
-          <span>เลือกภาพหรือกด ← → เพื่อเปลี่ยนมุมมอง</span>
+          <h2 id="views-title">มุมกล้อง</h2>
+          <span id="shot-number"></span>
+          <div class="view-help">
+            <span><kbd>ลาก</kbd> <span id="drag-help">หมุน</span></span>
+            <span><kbd>เลื่อน</kbd> <span id="wheel-help">ซูม</span></span>
+            <span id="pan-help"><kbd>ลากขวา</kbd> เลื่อนภาพ</span>
+            <span><kbd>WASD</kbd> เดิน</span>
+          </div>
+          <label id="texture-option" hidden><input id="view-textures" type="checkbox"> รายละเอียดจากภาพ</label>
+          <span id="texture-error" role="status" hidden>โหลดภาพไม่ได้</span>
+          <div class="camera-arrows">
+            <button id="prev" class="icon-button" title="มุมก่อนหน้า (←)" aria-label="มุมก่อนหน้า" disabled><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+            <button id="next" class="icon-button" title="มุมถัดไป (→)" aria-label="มุมถัดไป" disabled><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+          </div>
         </div>
         <div class="views" id="views"></div>
       </section>
