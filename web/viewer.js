@@ -85,7 +85,8 @@ function modelOptions(meta) {
 function showModelStats(model, evalFrames) {
   byId("resolution").textContent = `${model.width} × ${model.height}`;
   byId("splats").textContent = number.format(model.splats);
-  for (const [id, key] of [["pruned", "removedSplats"], ["stereo-seeds", "stereoSeeds"], ["plane-seeds", "interpolatedSeeds"]]) {
+  for (const [id, key] of [["pruned", "removedSplats"], ["softened", "softenedSplats"],
+                           ["stereo-seeds", "stereoSeeds"], ["plane-seeds", "interpolatedSeeds"]]) {
     const stat = byId(id);
     const count = model.surfaceEvidence?.[key];
     stat.parentElement.hidden = !Number.isFinite(count);
@@ -151,11 +152,6 @@ async function readMetadata() {
 async function start() {
   const meta = await readMetadata();
   const variants = modelOptions(meta);
-  if (meta.preview && !snapshot) {
-    byId("flight").hidden = false;
-    byId("flight").href = asset(meta.preview);
-    byId("export").hidden = false;
-  }
   const home = meta.shots.find((shot) => shot.name === meta.homeView) || meta.shots[0];
   const requestedShot = new URLSearchParams(location.search).get("shot");
   const initialShot = meta.shots.find((shot) => shot.name === requestedShot) || home;
@@ -355,6 +351,9 @@ async function start() {
       for (const [id, button] of modelButtons) {
         button.setAttribute("aria-pressed", String(id === variant.id));
       }
+      const preview = Object.hasOwn(variant, "preview") ? variant.preview : meta.preview;
+      byId("flight").hidden = Boolean(snapshot) || !preview;
+      if (!snapshot && preview) byId("flight").href = asset(preview);
       showModelStats(variant, meta.evalFrames);
       updateStatus("พร้อมสำรวจ", "ready");
       requestRender();

@@ -36,7 +36,7 @@ def run(folder):
             failure = "อ่านวิดีโอไม่ได้ ลองส่งออกคลิปเป็น MP4 แล้วนำเข้าอีกครั้ง"
             raw = subprocess.check_output([
                 "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,webm",
-                "-select_streams", "V" if source.suffix.lower()==".insv" else "V:0", "-show_entries", "stream=width,height,nb_frames,avg_frame_rate:format=duration",
+                "-select_streams", "V" if source.suffix.lower()==".insv" else "V:0", "-show_entries", "stream=width,height,nb_frames,avg_frame_rate,start_time:format=duration",
                 "-of", "json", str(source),
             ], timeout=40)
             probe = json.loads(raw)

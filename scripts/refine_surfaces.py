@@ -1,5 +1,7 @@
 """Refine a Studio checkpoint with stereo evidence and bounded planar completion."""
 import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -17,13 +19,38 @@ from refine_room import (FIELDS, FILE_FIELDS, load_colmap_scene, model_from, nor
 from surface_evidence import build_depth, free_space_mask, verify_training_evidence
 
 
-def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale, rgb_only, preview_phase="surface", step_offset=0):
-    depth_names = {row["view"] for row in info["maps"]}
-    train = [c for c in cameras if c.image_name not in info["holdout"]]
-    # Full-resolution RGB from hundreds of cameras can exceed unified memory.
+def prefetch_rgba(cameras, order, size, reader, lookahead=3):
+    """Decode a bounded number of upcoming photos on CPU, keeping MLX on the main thread."""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = deque()
+        for index in order:
+            cam = cameras[index]
+            pending.append((cam, pool.submit(reader, cam, *size)))
+            if len(pending) >= lookahead:
+                camera, frame = pending.popleft()
+                yield camera, frame.result()
+        for camera, frame in pending:
+            yield camera, frame.result()
+
+
+def refinement_targets(train, order, size, depth_dir, depth_names, rgba_reader):
+    if rgba_reader is not None:
+        for camera, rgba in prefetch_rgba(train, order, size, rgba_reader):
+            yield read_targets([camera], size, depth_dir, depth_names, rgba_frames=[rgba])[0]
+        return
+
     @lru_cache(maxsize=max(1, (384 * 1024**2) // (size[0] * size[1] * 4)))
     def target(index):
-        return read_targets([train[index]], size, depth_dir, () if rgb_only else depth_names)[0]
+        return read_targets([train[index]], size, depth_dir, depth_names)[0]
+
+    for index in order:
+        yield target(index)
+
+
+def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale, rgb_only,
+        preview_phase="surface", step_offset=0, *, rgba_reader=None, depth_weight=.24, optimizer=Adam):
+    depth_names = {row["view"] for row in info["maps"]}
+    train = [c for c in cameras if c.image_name not in info["holdout"]]
 
     # Alternate all training views with extra visits to views carrying trusted depth.
     rng = np.random.default_rng(42)
@@ -35,10 +62,11 @@ def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale
     proxy = mx.zeros((1, 1, model.means.shape[1], 2))
     grad = mx.value_and_grad(training_loss)
     rates = (min(.0002, max(scene_scale, 1e-3) * .000012), .0007, .0016, .0018, .00009, .009)
-    optimizers = [Adam(learning_rate=rate) for rate in rates]
-    for i, target_index in enumerate(order):
+    optimizers = [optimizer(learning_rate=rate) for rate in rates]
+    targets = refinement_targets(train, order, size, depth_dir, () if rgb_only else depth_names, rgba_reader)
+    for i, target in enumerate(targets):
         params = tuple(getattr(model, key) for key in FIELDS)
-        loss, grads = grad(params, target(target_index), *size, proxy, .24, active_degree)
+        loss, grads = grad(params, target, *size, proxy, depth_weight, active_degree)
         for opt, rate, key, g in zip(optimizers, rates, FIELDS, grads, strict=True):
             opt.learning_rate = rate * .35 ** (i / max(1, steps - 1))
             opt.update(model, {key: g})

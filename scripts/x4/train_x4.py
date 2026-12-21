@@ -7,6 +7,7 @@ import re
 import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryFile
 
@@ -78,17 +79,21 @@ def image_rgb(path, width, height):
         )
 
 
-def image_rgba(camera, width, height, mask_dir):
-    rgba = np.empty((height, width, 4), dtype=np.uint8)
-    rgba[..., :3] = image_rgb(camera.image_path, width, height)
-    path = mask_dir / (camera.image_name + ".png")
+def read_mask(path, width, height):
     with Image.open(path) as mask:
-        valid = (
+        return (
             np.asarray(
                 mask.convert("L").resize((width, height), Image.Resampling.NEAREST)
             )
             >= 128
         )
+
+
+def image_rgba(camera, width, height, mask_dir):
+    rgba = np.empty((height, width, 4), dtype=np.uint8)
+    rgba[..., :3] = image_rgb(camera.image_path, width, height)
+    path = mask_dir / (camera.image_name + ".png")
+    valid = read_mask(path, width, height)
     if not valid.any():
         raise ValueError(f"No valid training pixels in {path}")
     rgba[..., 3] = valid * 255
@@ -146,8 +151,13 @@ class TargetImages:
         self.cache = np.memmap(
             self.file, dtype=np.uint8, mode="r+", shape=(len(cameras), height, width, 4)
         )
-        for i, c in enumerate(cameras):
-            self.cache[i] = image_rgba(c, width, height, mask_dir)
+        # Workers write disjoint slices directly. Returning decoded frames from
+        # map() would queue a second copy of the dataset behind a slow frame.
+        def load(i):
+            self.cache[i] = image_rgba(cameras[i], width, height, mask_dir)
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(load, range(len(cameras))))
         self.cache.flush()
 
     def __len__(self):
@@ -159,12 +169,35 @@ class TargetImages:
         return mx.array(self.cache[index][None, ...]).astype(mx.float32) / 255.0
 
 
-def training_entry(trainer, directory, mask_dir):
-    # Replace only the two eager whole-dataset float32 allocations. All training,
-    # optimizer, checkpoint and rendering code stays in the pinned local trainer.
+def training_entry(trainer, directory, mask_dir, diagnostics):
+    from x4.training_runtime import MetalAdam, MetalStrategy
+
+    def evaluate_train(model, cameras, targets, *args):
+        # Only the two diagnostic passes use this subset. The sampler still
+        # trains on every camera and both validation passes score the full split.
+        return trainer.evaluate_frames(
+            model, [cameras[i] for i in diagnostics], (targets[i] for i in diagnostics), *args
+        )
+
     source = inspect.getsource(trainer.main)
     from trainer_targets import replace_target_loaders
     source = replace_target_loaders(source, "TargetImages({cameras}, width, height, target_directory, mask_dir)")
+    training_eval = "evaluate_frames(model, cameras, targets,"
+    gather = """        mx.eval(loss, d_viewspace)
+        last_loss = float(np.asarray(loss))
+        last_viewspace_grad = d_viewspace
+        last_viewspace_grad_norm = float(np.linalg.norm(np.asarray(d_viewspace)))"""
+    if source.count(training_eval) != 2 or source.count(gather) != 1:
+        raise RuntimeError("The upstream trainer changed its diagnostic passes")
+    source = source.replace(training_eval, "evaluate_train(model, cameras, targets,")
+    source = source.replace("evaluation frames={len(cameras)}", "evaluation frames={len(diagnostics)}")
+    source = source.replace('"frames": len(cameras),', '''"frames": len(cameras),
+        "training_diagnostic_views": len(diagnostics),''')
+    source = source.replace(gather, """        if step == 1 or step == args.steps or step % args.log_interval == 0:
+            mx.eval(loss, d_viewspace)
+            last_loss = float(np.asarray(loss))
+            last_viewspace_grad = d_viewspace
+            last_viewspace_grad_norm = float(np.linalg.norm(np.asarray(d_viewspace)))""")
     source = source.replace(
         'f"sh={active_sh_degree} loss=',
         'f"splats={model.means.shape[1]} sh={active_sh_degree} loss=',
@@ -198,6 +231,10 @@ def training_entry(trainer, directory, mask_dir):
     scope = dict(
         vars(trainer),
         TargetImages=TargetImages,
+        Adam=MetalAdam,
+        ScannerDefaultStrategyRuntime=MetalStrategy,
+        evaluate_train=evaluate_train,
+        diagnostics=diagnostics,
         target_directory=directory,
         mask_dir=mask_dir,
     )
@@ -258,6 +295,8 @@ def main():
         help="Render and score the checkpoint on the same reserved camera views.",
     )
     parser.add_argument("--eval-count", type=int, default=24)
+    parser.add_argument("--full-train-metrics", action="store_true",
+                        help="Report pre/post training loss on all training views instead of a fixed sample")
     parser.add_argument("--holdout-every", type=int, default=13)
     parser.add_argument(
         "--holdout-from",
@@ -288,16 +327,12 @@ def main():
         test_every=args.holdout_every,
         normalize_world_space=False,
     )
-    fractions = {}
-    for c in scene.cameras:
+    def mask_fraction(c):
         path = mask_dir / (c.image_name + ".png")
-        with Image.open(path) as mask:
-            pixels = np.asarray(
-                mask.convert("L").resize(
-                    (args.size, args.size), Image.Resampling.NEAREST
-                )
-            )
-        fractions[c.image_name] = float(np.mean(pixels >= 128))
+        return c.image_name, float(read_mask(path, args.size, args.size).mean())
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        fractions = dict(pool.map(mask_fraction, scene.cameras))
     invalid = {name for name, valid in fractions.items() if valid == 0}
     fixed_times = (
         json.loads(args.holdout_from.read_text())["holdout_capture_indices"]
@@ -433,11 +468,14 @@ def main():
                 ]
             )
         sys.argv = [sys.argv[0], *flags]
-        training_entry(trainer, args.out, mask_dir)()
+        count = len(train) if args.full_train_metrics else min(32, len(train))
+        diagnostics = np.linspace(0, len(train) - 1, count).round().astype(int)
+        training_entry(trainer, args.out, mask_dir, diagnostics)()
         summary = json.loads((args.out / "training_summary.json").read_text())
         rows = summary["eval_frame_summaries"]
         settings.update(
             steps=args.steps,
+            training_diagnostic_views=count,
             gaussian_count=summary["exported_gaussians"],
             comparison_panels=["reference", "before refinement", "after refinement"],
         )

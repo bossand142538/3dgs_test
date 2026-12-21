@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -24,45 +25,69 @@ def capture(name):
     return int(re.search(r"(\d+)$", Path(name).stem).group(1))
 
 
+def load_depth(folder, camera, size, render_size):
+    """Check a saved stereo map against a square X4 render camera and its pose."""
+    w, h = size
+    k = camera.K * np.array([[w / render_size], [h / render_size], [1]])
+    k[:2, 2] -= 0.5  # COLMAP to OpenCV pixel centres after scaling.
+    name = camera.image_name
+    with np.load(folder / Path(name).with_suffix(".npz")) as field:
+        depth = field["depth"]
+        if (
+            depth.shape != (h, w)
+            or not np.allclose(field["K"], k, atol=1e-5)
+            or not np.allclose(field["rotation"], camera.viewmat[:3, :3], atol=1e-5)
+            or not np.allclose(field["translation"], camera.viewmat[:3, 3], atol=1e-5)
+        ):
+            raise ValueError(f"Stereo depth and camera coordinates differ for {name}")
+    if not np.isfinite(depth).all() or np.any(depth < 0) or not np.any(depth > 0):
+        raise ValueError(f"Invalid or empty stereo depth for {name}")
+    return depth
+
+
 def optical_depth(view):
     samples = view.sparse[:, 2]
     return samples[np.isfinite(samples) & (samples > 0)]
 
 
-def ranked_peers(ref, views, scene_depth):
-    local = optical_depth(ref)
-    expected = np.median(local) if len(local) >= 16 else scene_depth
-    candidates = []
-    for other in views:
-        delta_t = capture(other.name) - capture(ref.name)
-        if not 0 < abs(delta_t) <= 22:
-            continue
-        cos = other.rotation[2] @ ref.rotation[2]
-        if cos < 0.8:
-            continue
-        baseline = ref.rotation @ (other.center - ref.center)
-        full = np.linalg.norm(baseline)
-        lateral = np.linalg.norm(baseline[:2])
-        if lateral < full * 0.48 or not 0.022 < lateral / expected < 0.34:
-            continue
-        score = (
-            abs(np.log(lateral / expected / 0.10))
-            + 2.6 * (1 - cos)
-            + 0.2 * (1 - lateral / full)
+class PeerIndex:
+    """Pre-index training times, viewing axes and centres once for the entire rig."""
+
+    def __init__(self, train):
+        self.views = train
+        self.times = np.array([capture(view.name) for view in train])
+        self.axes = np.array([view.rotation[2] for view in train])
+        self.centers = np.array([view.center for view in train])
+
+    def ranked_peers(self, ref, scene_depth):
+        local = optical_depth(ref)
+        expected = np.median(local) if len(local) >= 16 else scene_depth
+        dt = self.times - capture(ref.name)
+        cos = self.axes @ ref.rotation[2]
+        indices = np.flatnonzero((dt != 0) & (abs(dt) <= 22) & (cos >= 0.8))
+        baseline = (self.centers[indices] - ref.center) @ ref.rotation.T
+        full = np.linalg.norm(baseline, axis=1)
+        lateral = np.linalg.norm(baseline[:, :2], axis=1)
+        ratio = lateral / expected
+        valid = (lateral >= full * 0.48) & (ratio > 0.022) & (ratio < 0.34)
+        indices = indices[valid]
+        scores = (
+            abs(np.log(ratio[valid] / 0.10))
+            + 2.6 * (1 - cos[indices])
+            + 0.2 * (1 - lateral[valid] / full[valid])
         )
-        candidates.append((score, delta_t, other))
-    candidates.sort(key=lambda entry: entry[0])
-    chosen = []
-    for lo, hi in [(-100, 0), (0, 100), (-100, 100), (-100, 100)]:
-        options = [
-            (score, dt, view)
-            for score, dt, view in candidates
-            if lo < dt < hi and all(abs(dt - prev) >= 2 for prev, _ in chosen)
-        ]
-        if options:
-            _, dt, view = options[0]
-            chosen.append((dt, view))
-    return [view for _, view in chosen[:3]]
+        order = indices[np.argsort(scores, kind="stable")]
+        # Prefer bracketing the reference, then fill up to three independent
+        # observations. Overlapping virtual views at one time do not qualify.
+        chosen = []
+        for lo, hi in ((-100, 0), (0, 100), (-100, 100), (-100, 100)):
+            for i in order:
+                if lo < dt[i] < hi and all(abs(dt[i] - dt[j]) >= 2 for j in chosen):
+                    chosen.append(i)
+                    break
+            if len(chosen) == 3:
+                break
+        return [self.views[i] for i in chosen]
 
 
 def observations_error(view, depths):
@@ -84,8 +109,13 @@ def main():
     parser.add_argument("--work", type=Path, default=WORK)
     parser.add_argument("--size", type=int, default=384)
     parser.add_argument("--stride", type=int, default=4)
-    parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--workers", type=int, default=min(6, os.cpu_count() or 3))
     parser.add_argument("--max-points", type=int, default=100000)
+    parser.add_argument("--save-depth", action="store_true",
+                        help="Keep verified training depths for the final X4 cleanup")
+    parser.add_argument("--audit", action="store_true",
+                        help="Measure held-out references against training peers, never emit seeds")
+    parser.add_argument("--holdout-from", type=Path, help="Reuse the checkpoint's split.json")
     args = parser.parse_args()
     start = time.monotonic()
     cv2.setNumThreads(1)
@@ -96,12 +126,21 @@ def main():
     reconstruction = pycolmap.Reconstruction(str(sparse))
     sz = (args.size, args.size)
     all_views = geometry(reconstruction, size=sz)
+    # COLMAP puts the top-left pixel centre at (0.5, 0.5), OpenCV at (0, 0).
+    for view in all_views:
+        view.K[:2, 2] -= 0.5
+        view.sparse[:, :2] -= 0.5
     times = sorted({capture(v.name) for v in all_views})
     held = set(times[min(6, (len(times) - 1) // 2) :: 13])
+    if args.holdout_from:
+        held = set(json.loads(args.holdout_from.read_text())["holdout_capture_indices"])
+        if not held or not held < set(times):
+            raise ValueError("Invalid X4 holdout times for this reconstruction")
     train = [v for v in all_views if capture(v.name) not in held]
     times = [t for t in times if t not in held]
     references = set(times[:: args.stride])
-    refs = [v for v in train if capture(v.name) in references]
+    refs = ([v for v in all_views if capture(v.name) in held] if args.audit
+            else [v for v in train if capture(v.name) in references])
     scene_depth = float(np.median(np.concatenate([optical_depth(v) for v in train])))
     if not scene_depth > 0:
         raise ValueError("Sparse depth scale missing")
@@ -109,7 +148,7 @@ def main():
         f"{len(refs)} refs; {len(train)} train cameras; relative scene depth={scene_depth:.5f}; holdout={sorted(held)}",
         flush=True,
     )
-    out = args.work / "stereo"
+    out = args.work / ("stereo-audit" if args.audit else "stereo")
     out.mkdir(parents=True, exist_ok=True)
 
     @lru_cache(maxsize=36)
@@ -133,15 +172,17 @@ def main():
             (result >= 252).astype("uint8"), np.ones((7, 7), np.uint8)
         ).astype(bool)
 
+    index = PeerIndex(train)
+
     def process(ref):
-        peers = ranked_peers(ref, train, scene_depth)
+        peers = index.ranked_peers(ref, scene_depth)
         if len(peers) < 2:
             return None, "insufficient baseline"
         local = optical_depth(ref)
-        q10, q50, q90 = (
-            np.percentile(local, [10, 50, 90])
+        q10, q90 = (
+            np.percentile(local, [10, 90])
             if len(local) >= 12
-            else scene_depth * np.array([0.32, 1, 3])
+            else scene_depth * np.array([0.32, 3])
         )
         depth_limits = (
             max(0.012 * scene_depth, 0.22 * q10),
@@ -172,6 +213,7 @@ def main():
         xyz = (ray * z[:, None] - ref.translation) @ ref.rotation
         ref_bgr = photo(ref.name)[yy, xx].astype(float)
         votes = np.zeros(len(xx), dtype=np.uint8)
+        contributions = {}
         for other, estimate in zip(peers, estimates):
             good_pair = (estimate[yy, xx] > 0) & (
                 abs(estimate[yy, xx] - z) <= np.maximum(0.002 * scene_depth, 0.045 * z)
@@ -191,7 +233,9 @@ def main():
             color_diff = np.mean(
                 np.abs(photo(other.name)[v, u].astype(float) - ref_bgr), axis=1
             )
-            votes += good_pair & inside & mask(other.name)[v, u] & (color_diff < 32)
+            confirmed = good_pair & inside & mask(other.name)[v, u] & (color_diff < 32)
+            votes += confirmed
+            contributions[other.name] = confirmed
         valid = votes >= 2
         depth[yy[~valid], xx[~valid]] = 0
         count, error = observations_error(ref, depth)
@@ -203,20 +247,26 @@ def main():
         rgb = ref_bgr[valid, ::-1]
         if len(xx) < 150:
             return None, "insufficient photometric agreement"
+        if args.save_depth or args.audit:
+            path = out / Path(ref.name).with_suffix(".npz")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(path, depth=depth, K=ref.K, rotation=ref.rotation,
+                                translation=ref.translation)
         # Uniform image cells, with a deterministic sample in each cell.
         rng = np.random.default_rng(capture(ref.name) + sum(ref.name.encode()))
         order = rng.permutation(len(xx))
         cell = (yy // 5) * (1 + w // 5) + xx // 5
         _, first = np.unique(cell[order], return_index=True)
         pick = order[first]
-        row = dict(
-            name=ref.name,
-            peers=[p.name for p in peers],
-            count=len(pick),
-            coverage=len(xyz) / (w * h),
-            sparse_checks=count,
-            median_sparse_relative_error=error,
-        )
+        # A fully masked third candidate cannot vouch for any retained pixel.
+        row = {
+            "name": ref.name,
+            "peers": [name for name, hits in contributions.items() if (hits & valid).any()],
+            "count": len(pick),
+            "coverage": len(xyz) / (w * h),
+            "sparse_checks": count,
+            "median_sparse_relative_error": error,
+        }
         return (xyz[pick].astype("f4"), rgb[pick].astype("uint8"), row), None
 
     rows = []
@@ -237,8 +287,22 @@ def main():
                     f"{n}/{len(refs)} refs; {len(rows)} validated, {sum(map(len, positions))} candidates, {time.monotonic() - start:.1f}s",
                     flush=True,
                 )
-    if not rows:
-        print(f"Using sparse initialization: {dict(dropped)}", flush=True)
+    evidence = {
+        "split": "audit" if args.audit else "train",
+        "size": sz,
+        "holdout_times": sorted(held),
+        "maps": rows,
+        "depth_saved": args.save_depth or args.audit,
+        "validated_reference_views": len(rows),
+        "attempted_reference_views": len(refs),
+        "source_train_cameras": len(train),
+        "rejections": dropped,
+    }
+    if args.audit or not rows:
+        if not args.audit:
+            (out / "seeds.npz").unlink(missing_ok=True)
+            print(f"Using sparse initialization: {dict(dropped)}", flush=True)
+        (out / "metrics.json").write_text(json.dumps(evidence, indent=2) + "\n")
         return
     xyz = np.concatenate(positions)
     rgb = np.concatenate(colors)
@@ -259,18 +323,13 @@ def main():
     np.savez(tmp, xyz=xyz, rgb=rgb)
     tmp.replace(out / "seeds.npz")
     metrics = dict(
+        **evidence,
         seed_points=len(xyz),
-        validated_reference_views=len(rows),
-        attempted_reference_views=len(refs),
-        source_train_cameras=len(train),
-        holdout_times=sorted(held),
         ref_median_coverage=float(np.median([r["coverage"] for r in rows])),
         median_sparse_relative_error=float(
             np.median([r["median_sparse_relative_error"] for r in rows])
         ),
         wall_seconds=round(time.monotonic() - start, 2),
-        rejections=dropped,
-        maps=rows,
     )
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
     print(json.dumps({k: v for k, v in metrics.items() if k != "maps"}), flush=True)

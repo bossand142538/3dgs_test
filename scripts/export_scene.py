@@ -123,16 +123,19 @@ def write_metadata(metadata: dict, output: Path):
     temporary.replace(output)
 
 
-def camera_shot(image, camera, dataset, output, focus, radius, fps, large):
+def camera_shot(image, camera, dataset, output, focus, radius, fps, large, *, thumbnail=None):
     position = image.projection_center()
     orientation = image.cam_from_world().rotation.matrix()
     direction = orientation[2]
     target = position + direction * max(float((focus - position) @ direction), radius * .5)
     thumb = Path("views") / Path(image.name).with_suffix(".webp")
     (output / thumb).parent.mkdir(parents=True, exist_ok=True)
-    with Image.open(dataset / "images" / image.name) as frame:
-        frame.thumbnail((720, 440) if large else (360, 220))
-        frame.save(output / thumb, quality=84)
+    if thumbnail is None:
+        with Image.open(dataset / "images" / image.name) as frame:
+            frame.thumbnail((720, 440) if large else (360, 220))
+            frame.save(output / thumb, quality=84)
+    else:
+        thumbnail.save(output / thumb, quality=84)
     k = camera.calibration_matrix()
     return {"name": image.name, "time": (int(Path(image.name).stem.split("_")[-1]) - 1) / fps,
             "image": thumb.as_posix(), "position": position.tolist(), "target": target.tolist(),

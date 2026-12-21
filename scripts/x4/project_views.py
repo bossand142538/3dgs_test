@@ -61,37 +61,39 @@ def make_maps(lens):
 
 def project(phase, times):
     cv2.setNumThreads(1)
+    channels = ("images", "masks") if phase == "both" else (phase,)
     for lens in ["a", "b"]:
         maps = make_maps(lens)
-        for view in ROTS:
-            (
-                DATA / ("images" if phase == "images" else "masks") / f"{lens}_{view}"
-            ).mkdir(parents=True, exist_ok=True)
+        for channel in channels:
+            for view in ROTS:
+                (DATA / channel / f"{lens}_{view}").mkdir(parents=True, exist_ok=True)
 
-        def one(n):
+        def one(n, lens=lens, maps=maps):
             name = f"frame_{n:05}.jpg"
-            if phase == "images":
-                src = cv2.imread(str(ROOT / "raw" / lens / f"{n:04}.jpg"))
-            else:
-                src = cv2.imread(
+            if "images" in channels:
+                photo = cv2.imread(str(ROOT / "raw" / lens / f"{n:04}.jpg"))
+                if photo is None:
+                    raise FileNotFoundError(f"raw/{lens}/{n:04}.jpg")
+            if "masks" in channels:
+                exclusion = cv2.imread(
                     str(ROOT / "moving" / lens / f"{n:04}.png"), cv2.IMREAD_GRAYSCALE
                 )
-                if src is None:
+                if exclusion is None:
                     raise FileNotFoundError(f"moving/{lens}/{n:04}.png")
-                src = cv2.resize(src, (800, 800), interpolation=cv2.INTER_NEAREST)
+                exclusion = cv2.resize(exclusion, (800, 800), interpolation=cv2.INTER_NEAREST)
             for view, (m, small, valid) in maps.items():
                 folder = f"{lens}_{view}"
-                if phase == "images":
-                    rgb = cv2.remap(src, *m, cv2.INTER_LINEAR)
-                    cv2.imwrite(
-                        str(DATA / "images" / folder / name),
-                        rgb,
-                        [cv2.IMWRITE_JPEG_QUALITY, 95],
-                    )
-                else:
-                    person = cv2.remap(src, small, None, cv2.INTER_NEAREST)
+                if "images" in channels:
+                    rgb = cv2.remap(photo, *m, cv2.INTER_LINEAR)
+                    path = DATA / "images" / folder / name
+                    if not cv2.imwrite(str(path), rgb, [cv2.IMWRITE_JPEG_QUALITY, 95]):
+                        raise OSError(f"Cannot write {path}")
+                if "masks" in channels:
+                    person = cv2.remap(exclusion, small, None, cv2.INTER_NEAREST)
                     mask = 255 * np.uint8(valid & (person == 0))
-                    cv2.imwrite(str(DATA / "masks" / folder / (name + ".png")), mask)
+                    path = DATA / "masks" / folder / (name + ".png")
+                    if not cv2.imwrite(str(path), mask):
+                        raise OSError(f"Cannot write {path}")
 
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(one, times))
@@ -148,13 +150,15 @@ def convert(times):
             )
             out.add_image_with_trivial_frame(new, rel * pose)
             for j, pid in enumerate(ids[ix]):
-                tracks[int(pid)].append((img_id, j))
+                tracks[int(pid)].append((img_id, j, n))
     for pid, obs in tracks.items():
-        if len(obs) < 2:
+        # Overlapping virtual headings reuse the same physical detector pixels.
+        # Masks may leave several copies of a feature from only one instant.
+        if len({n for _, _, n in obs}) < 2:
             continue
         old = src.points3D[pid]
         tr = pc.Track()
-        for i, j in obs:
+        for i, j, _ in obs:
             tr.add_element(i, j)
         out.add_point3D(old.xyz, tr, old.color)
     (DATA / "sparse").mkdir(parents=True, exist_ok=True)
@@ -165,13 +169,15 @@ def convert(times):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("phase", choices=["images", "masks", "model"])
+    p.add_argument("phase", choices=["images", "masks", "both", "model"])
     p.add_argument("workspace")
     a = p.parse_args()
-    times = sorted(int(f.stem) for f in (ROOT / "raw/a").glob("*.jpg"))[::2]
+    times = sorted(int(f.stem) for f in (ROOT / "raw/a").glob("*.jpg"))
     selected = ROOT / "captures.json"
-    if selected.exists():
-        times = json.loads(selected.read_text())
+    # Studio projects both channels during mapping. Only the subsequent
+    # model conversion admits registered timestamps.
+    if a.phase != "both":
+        times = json.loads(selected.read_text()) if selected.exists() else times[::2]
     if a.phase == "model":
         convert(times)
     else:

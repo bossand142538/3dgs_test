@@ -112,9 +112,16 @@ function updateCard(card, job) {
     const src = `/api/jobs/${job.id}/preview/${kind}/${file}`;
     const poster = card.querySelector(".poster");
     if (poster.getAttribute("src") !== src) poster.src = src;
-    const phase = { train: "รอบที่", detail: "เก็บรายละเอียดรอบที่", lens: "เลนส์ A · เฟรม", frame: "เฟรม" };
+    const phase = { train: "รอบที่", detail: "เก็บรายละเอียดรอบที่", frame: "เฟรม" };
     caption.textContent = `${phase[kind] || ""} ${index.toLocaleString("th-TH")}`;
   }
+}
+
+function elapsed(seconds) {
+  if (!Number.isFinite(seconds)) return "";
+  const rounded = Math.round(seconds);
+  const minutes = Math.floor(rounded / 60);
+  return (minutes ? `${minutes} นาที ` : "") + `${rounded % 60} วินาที`;
 }
 
 function renderDetails() {
@@ -130,6 +137,11 @@ function renderDetails() {
     ["ความถี่", job.frameRate && `${job.frameRate} ${sampling}/วินาที`],
     ["จำนวนภาพ", job.frameCount && `${job.frameCount} ${sampling}`],
     ["ความละเอียดด้านยาว", job.resolution && `${job.resolution} px`],
+    ["เตรียมภาพและความลึก", elapsed(job.timings?.prepareSeconds)],
+    ["เทรนโมเดล", elapsed(job.timings?.trainingSeconds)],
+    ["ปรับผิวและตรวจผล", job.timings?.mode !== "preview" && elapsed(job.timings?.refinementAndEvaluationSeconds)],
+    ["ส่งออก", elapsed(job.timings?.exportSeconds)],
+    ["เวลารวม", elapsed(job.timings?.totalSeconds)],
   ];
   el("metadata").replaceChildren();
   for (const [name, value] of entries) {

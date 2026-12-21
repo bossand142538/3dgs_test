@@ -24,16 +24,15 @@ function json(res, code, data) {
   res.end(JSON.stringify(data));
 }
 
-// Prefer the latest model render, falling back to an extracted camera frame.
+// X4 source frames still contain people. Show only rendered X4 previews.
 const previewSources = {
   detail: ["detail", /^preview-(\d+)\.jpg$/],
   train: ["training", /^preview-(\d+)\.jpg$/],
   frame: ["frames", /^frame_(\d+)\.jpg$/],
-  lens: ["raw/a", /^(\d+)\.jpg$/],
 };
 
 async function latestPreview(folder, isX4) {
-  for (const kind of ["detail", "train", isX4 ? "lens" : "frame"]) {
+  for (const kind of (isX4 ? ["detail", "train"] : ["detail", "train", "frame"])) {
     const [subdir, pattern] = previewSources[kind];
     const dir = path.join(folder, "reconstruction", subdir);
     const names = await readdir(dir).catch(e => {
@@ -44,7 +43,7 @@ async function latestPreview(folder, isX4) {
       .sort((a, b) => Number(b[1]) - Number(a[1]));
     for (const [file, index] of matches.slice(0, 2)) {
       // FFmpeg writes frames in place. Wait for a complete JPEG before publishing.
-      if (kind === "frame" || kind === "lens") {
+      if (kind === "frame") {
         const handle = await open(path.join(dir, file), "r");
         try {
           const { size } = await handle.stat();
@@ -80,6 +79,7 @@ function groupRunning(pid) {
 async function readJob(id, withImage = true) {
   const folder = path.join(jobs, id);
   const job = JSON.parse(await readFile(path.join(folder, "job.json"), "utf8"));
+  const isX4 = /\.insv$/i.test(job.name);
   let state = { stage: "queued" };
   try {
     state = JSON.parse(await readFile(path.join(folder, "state.json"), "utf8"));
@@ -102,23 +102,41 @@ async function readJob(id, withImage = true) {
   if (state.stage === "reconstruct") {
     const logs = await readdir(path.join(folder, "reconstruction/logs")).catch(() => []);
     state.detail = logs.includes("project-model.log") ? "กำลังเตรียมตำแหน่งกล้องเสมือน"
-      : logs.includes("project-images.log") ? "กำลังแปลงภาพจากเลนส์ทั้งสองเป็นมุมมอง 360°"
-      : logs.includes("mask_people.log") ? "กำลังคัดบริเวณคนออกจากภาพ X4"
       : logs.includes("undistort.log") ? "กำลังปรับภาพตามตำแหน่งกล้อง"
       : logs.includes("map.log") ? "กำลังคำนวณตำแหน่งกล้องจากจุดที่จับคู่ได้"
       : logs.includes("match.log") ? "กำลังจับคู่จุดระหว่างเฟรม"
-      : logs.includes("features.log") ? "กำลังค้นหาจุดเด่นในแต่ละเฟรม" : "กำลังแยกเฟรมจากวิดีโอ";
+      : logs.includes("project-images.log") ? "กำลังสร้างมุมมอง 360° และจับคู่จุดในภาพ"
+      : logs.includes("features.log") ? "กำลังค้นหาจุดเด่นในแต่ละเฟรม"
+      : logs.includes("mask_people.log") ? "กำลังตรวจคนและผู้ถือกล้องจากทั้งสองเลนส์" : "กำลังแยกเฟรมจากวิดีโอ";
   }
-  if (state.stage === "train") {
-    const log = await open(path.join(folder, "reconstruction/logs/training.log"), "r").catch(() => null);
+  if (isX4 && state.stage === "done") {
+    const timings = await readFile(path.join(folder, "reconstruction/timings.json"), "utf8").catch(() => null);
+    if (timings) state.timings = JSON.parse(timings);
+  }
+  if (state.stage === "train" || (isX4 && ["detail", "surface"].includes(state.stage))) {
+    let file = state.stage === "detail" ? "detail.log" : "training.log";
+    if (state.stage === "surface") {
+      const logs = await readdir(path.join(folder, "reconstruction/logs")).catch(() => []);
+      if (logs.includes("stereo-audit.log")) {
+        state.detail = "กำลังเปรียบเทียบภาพและความลึกจากมุมที่กันไว้";
+        file = null;
+      } else {
+        file = logs.includes("refine_x4.log") ? "refine_x4.log" : "stereo_seeds.log";
+      }
+    }
+    const log = file && await open(path.join(folder, "reconstruction/logs", file), "r").catch(() => null);
     if (log) {
       try {
         const size = (await log.stat()).size;
         const tail = Buffer.alloc(Math.min(size, 4096));
         await log.read(tail, 0, tail.length, size - tail.length);
-        const step = [...tail.toString().matchAll(/^step=(\d+) /gm)].at(-1);
+        const text = tail.toString();
+        const step = [...text.matchAll(/^(?:surface )?step=(\d+)(?:\/(\d+))? /gm)].at(-1);
+        const stereo = [...text.matchAll(/^(\d+)\/(\d+) refs/gm)].at(-1);
+        if (stereo) state.detail = `ตรวจความลึกแล้ว ${stereo[1]} จาก ${stereo[2]} มุม`;
         if (step) {
-          const total = state.steps ? ` จาก ${state.steps.toLocaleString("th-TH")}` : "";
+          const limit = state.steps || Number(step[2] || text.match(/training loop steps=(\d+)/)?.[1]);
+          const total = limit ? ` จาก ${limit.toLocaleString("th-TH")}` : "";
           state.detail = `เทรนแล้ว ${Number(step[1]).toLocaleString("th-TH")}${total} รอบ`;
         }
       } finally { await log.close(); }
@@ -128,7 +146,7 @@ async function readJob(id, withImage = true) {
     if (e.code === "ENOENT") return false;
     throw e;
   });
-  const preview = !withImage || state.stage === "done" ? null : await latestPreview(folder, /\.insv$/i.test(job.name));
+  const preview = !withImage || state.stage === "done" ? null : await latestPreview(folder, isX4);
   return { ...job, ...state, preview, live };
 }
 
@@ -285,7 +303,7 @@ async function handle(req, res) {
   }
   if (["GET", "HEAD"].includes(req.method) && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "scene") {
     const asset = parts.slice(5).join("/");
-    if (/^(preview\.mp4|scene\.json|(model|surfaces|detail)\.(spz|ply)|views\/(?:[ab]_(?:mid|left|right|up|down)\/)?frame_\d+\.webp|texture-views\/(index\.json|k\d{2}\.(bin|webp)))$/.test(asset)) {
+    if (/^((preview|surfaces|polished)\.mp4|scene\.json|(model|surfaces|detail|polished)\.(spz|ply)|views\/(?:[ab]_(?:mid|left|right|up|down)\/)?frame_\d+\.webp|texture-views\/(index\.json|k\d{2}\.(bin|webp)))$/.test(asset)) {
       const file = path.join(jobs, parts[3], "scene", asset);
       const info = await stat(file);
       res.writeHead(200, { "Content-Type": types[asset.split(".").at(-1)], "Content-Length": info.size, "X-Content-Type-Options": "nosniff" });

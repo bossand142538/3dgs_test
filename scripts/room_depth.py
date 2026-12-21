@@ -82,6 +82,20 @@ def disparity(left, right, minimum, count):
     return matcher.compute(left, right).astype(np.float32) / 16.0
 
 
+@lru_cache(maxsize=4)
+def _reference_grid(size, intrinsics):
+    """Pixel centres and pinhole rays shared by every pair with the same calibration."""
+    width, height = size
+    xy = np.empty((height, width, 2), dtype=np.float32)
+    xy[..., 0] = np.arange(width)
+    xy[..., 1] = np.arange(height)[:, None]
+    pixels = xy.reshape(-1, 1, 2)
+    k = np.asarray(intrinsics, dtype=np.float64).reshape(3, 3)
+    rays = cv2.undistortPoints(pixels, k, None).reshape(height, width, 2)
+    pixels.flags.writeable = rays.flags.writeable = False
+    return pixels, rays
+
+
 def stereo_depth(reference, peer, *, load_image=image, size=SIZE, near_match=1.55,
                  depth_limits=(0.35, 65.0)):
     R = peer.rotation @ reference.rotation.T
@@ -108,9 +122,8 @@ def stereo_depth(reference, peer, *, load_image=image, size=SIZE, near_match=1.5
     left = disparity(rectified[0], rectified[1], left_min, count)
     right = disparity(rectified[1], rectified[0], right_min, count)
     h, w = left.shape
-    y, x = np.mgrid[:h, :w]
-    xr = np.rint(x - left).astype(np.int32)
-    back = right[y, np.clip(xr, 0, w - 1)]
+    xr = np.rint(np.arange(w, dtype=np.float32) - left).astype(np.int32)
+    back = right[np.arange(h)[:, None], np.clip(xr, 0, w - 1)]
     valid = (xr >= 0) & (xr < w) & (left * np.sign(flow) >= 2.5)
     valid &= (left > left_min - 1) & (back > right_min - 1)
     valid &= (back * np.sign(flow) <= -2.5) & (abs(left + back) <= 1.25)
@@ -121,10 +134,10 @@ def stereo_depth(reference, peer, *, load_image=image, size=SIZE, near_match=1.5
 
     if axis == 1:
         rectified_depth = np.ascontiguousarray(rectified_depth.T)
-        y, x = np.mgrid[:size[1], :size[0]]
-    xy = np.stack([x, y], axis=-1).astype(np.float32)
-    normalized = cv2.undistortPoints(xy.reshape(-1, 1, 2), reference.K, zero).reshape(*x.shape, 2)
-    rect = cv2.undistortPoints(xy.reshape(-1, 1, 2), reference.K, zero, R=R1, P=P1[:, :3]).reshape(*x.shape, 2)
+    pixels, normalized = _reference_grid(tuple(size), tuple(reference.K.ravel()))
+    # Views are already pinhole images. An explicit zero vector still runs the
+    # iterative inverse distortion solver in OpenCV, whereas None skips it.
+    rect = cv2.undistortPoints(pixels, reference.K, None, R=R1, P=P1[:, :3]).reshape(normalized.shape)
     zscale = normalized @ R1[2, :2] + R1[2, 2]
     depth = cv2.remap(rectified_depth, rect[..., 0], rect[..., 1], cv2.INTER_NEAREST) / np.maximum(zscale, 0.05)
     return np.where((depth > depth_limits[0]) & (depth < depth_limits[1]), depth, 0).astype(np.float32)

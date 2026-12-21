@@ -20,6 +20,31 @@ WORK = HERE.parent
 sys.path.insert(0, str(WORK.parent / ".tools/gsplat-mlx/scripts/test"))
 
 
+def render_thumbnails(checkpoint, scene, images, side=440):
+    """Keep source photographs out of the gallery and the standalone viewer."""
+    import mlx.core as mx
+    from scanner_points_training_utils import image_to_u8, render_sh_model
+    from train_360_points_multiview_3dgs_mlx import load_sh_checkpoint
+
+    mx.set_cache_limit(1024**3)
+    with np.load(checkpoint) as saved:
+        degree = int(saved["active_sh_degree"])
+    model = load_sh_checkpoint(checkpoint, degree)
+    proxy = mx.zeros((1, 1, model.means.shape[1], 2), dtype=mx.float32)
+    for image in images:
+        camera = scene.cameras[image.camera_id]
+        k = camera.calibration_matrix()
+        k[0] *= side / camera.width
+        k[1] *= side / camera.height
+        view = np.eye(4)
+        view[:3] = image.cam_from_world().matrix()
+        result = render_sh_model(
+            model, proxy, mx.array(view[None, None], dtype=mx.float32),
+            mx.array(k[None, None], dtype=mx.float32), side, side, 16, degree,
+        )
+        yield Image.fromarray(image_to_u8(np.asarray(result["render_colors"][0])))
+
+
 def cameras_for_path(dataset, view):
     folder = dataset / "sparse"
     if (folder / "0" / "images.bin").exists():

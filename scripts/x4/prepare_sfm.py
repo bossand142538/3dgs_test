@@ -12,20 +12,26 @@ ROOT = Path(sys.argv[1])
 SIZE = 1600
 cv2.setNumThreads(1)
 
+# Before segmentation the valid lens circle is identical for all frames.
+circle = np.zeros((SIZE, SIZE), np.uint8)
+cv2.circle(circle, (800, 800), 726, 255, -1)
+valid_lens = cv2.imencode(".png", circle)[1].tobytes()
+for sub in ("images", "masks"):
+    for lens in ("a", "b"):
+        (ROOT / "sfm" / sub / lens).mkdir(exist_ok=True, parents=True)
+
 
 def prepare(path):
     lens = path.parent.name
     name = f"frame_{int(path.stem):05d}.jpg"
     raw = cv2.imread(str(path), cv2.IMREAD_REDUCED_COLOR_2)
+    if raw is None:
+        raise ValueError(f"Cannot decode {path}")
     small = cv2.resize(raw, (SIZE, SIZE), interpolation=cv2.INTER_AREA)
-    mask = np.zeros((SIZE, SIZE), np.uint8)
-    cv2.circle(mask, (800, 800), 726, 255, -1)
-    for sub in ["images", "masks"]:
-        (ROOT / "sfm" / sub / lens).mkdir(exist_ok=True, parents=True)
-    cv2.imwrite(
-        str(ROOT / "sfm/images" / lens / name), small, [cv2.IMWRITE_JPEG_QUALITY, 94]
-    )
-    cv2.imwrite(str(ROOT / "sfm/masks" / lens / (name + ".png")), mask)
+    output = ROOT / "sfm/images" / lens / name
+    if not cv2.imwrite(str(output), small, [cv2.IMWRITE_JPEG_QUALITY, 94]):
+        raise OSError(f"Cannot write {output}")
+    (ROOT / "sfm/masks" / lens / (name + ".png")).write_bytes(valid_lens)
 
 
 with ThreadPoolExecutor(5) as pool:

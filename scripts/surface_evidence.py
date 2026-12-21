@@ -143,22 +143,22 @@ def build_depth(dataset, output, max_views=28, long_edge=480, test_every=12, aud
 SPLAT_FIELDS = ("means", "log_scales", "opacity_logits", "quats_wxyz", "features_dc", "features_rest")
 
 
-def free_space_mask(points, max_sigma, opacity, depth_dir, info):
-    """Vote across independent camera rays. Occlusion and unknown depth never vote for removal."""
+def free_space_votes(points, max_sigma, depth_dir, info):
+    """Count independent free-space observations. A capture may have multiple virtual views."""
     import mlx.core as mx
 
-    rows = info["maps"]
+    rows = sorted(info["maps"], key=lambda row: row.get("capture", 0))
     held_out = set(info.get("holdout", []))
     if info.get("split", "train") != "train" or any(
         name in held_out for row in rows for name in (row["view"], *row["peers"])
     ):
         raise ValueError("Cleanup requires training-only reference and peer images")
     if len(rows) < 3:
-        return np.zeros(len(points), dtype=bool)
+        return np.zeros(len(points), dtype=np.int32), np.zeros(len(points), dtype=np.int32)
 
     @mx.compile
-    def accumulate(xyz, radius, seen, front, supported, diverse, initial_ray, bounds, intrinsic,
-                   rotation, translation, center):
+    def accumulate(xyz, radius, seen, front, supported, diverse, initial_ray, last_seen, last_front,
+                   group, bounds, intrinsic, rotation, translation, center):
         height, width = bounds.shape[:2]
         cam = xyz @ rotation.T + translation
         z = cam[:, 2]
@@ -171,7 +171,7 @@ def free_space_mask(points, max_sigma, opacity, depth_dir, info):
         stable = inside & (near > 0) & (far < near * 1.06)
         # Keep a splat that could touch the observed surface, even if its center is closer.
         margin = near * 0.065 + 2 * radius
-        contradicts = stable & (z < near - margin)
+        contradicts = stable & (z < near - margin) & (last_front != group)
         touches = stable & (z >= near - margin) & (z <= far + margin)
         ray = center - xyz
         ray = ray / mx.maximum(mx.linalg.norm(ray, axis=1, keepdims=True), 1e-12)
@@ -179,26 +179,42 @@ def free_space_mask(points, max_sigma, opacity, depth_dir, info):
         angle = mx.sum(ray * initial_ray, axis=1) < 0.996194698
         diverse = diverse | (contradicts & (front > 0) & angle)
         initial_ray = mx.where(((front == 0) & contradicts)[:, None], ray, initial_ray)
-        return seen + stable, front + contradicts, supported | touches, diverse, initial_ray
+        return (seen + (stable & (last_seen != group)), front + contradicts, supported | touches,
+                diverse, initial_ray, mx.where(stable, group, last_seen),
+                mx.where(contradicts, group, last_front))
 
     footprint = np.ones((3, 3), np.uint8)
     with mx.stream(mx.gpu):
         xyz, radius = mx.array(points.astype(np.float32, copy=False)), mx.array(max_sigma)
         n = len(points)
         counters = (mx.zeros(n, mx.int32), mx.zeros(n, mx.int32),
-                    mx.zeros(n, mx.bool_), mx.zeros(n, mx.bool_), mx.zeros((n, 3)))
-        for row in rows:
+                    mx.zeros(n, mx.bool_), mx.zeros(n, mx.bool_), mx.zeros((n, 3)),
+                    mx.full(n, -1, mx.int32), mx.full(n, -1, mx.int32))
+        for i, row in enumerate(rows):
             with np.load(depth_dir / Path(row["view"]).with_suffix(".npz")) as field:
                 depth = field["depth"]
-                limits = np.stack((cv2.erode(depth, footprint), cv2.dilate(depth, footprint)), axis=-1)
+                if "capture" in row:
+                    # X4 stereo is sparse. Require a valid centre and a majority
+                    # of the 3x3 patch, rejecting discontinuities as below.
+                    hits = cv2.filter2D((depth > 0).astype(np.uint8), -1, footprint)
+                    near = cv2.erode(np.where(depth > 0, depth, np.inf), footprint)
+                    near[(depth <= 0) | (hits < 5)] = 0
+                else:
+                    near = cv2.erode(depth, footprint)
+                limits = np.stack((near, cv2.dilate(depth, footprint)), axis=-1)
                 rotation, translation = field["rotation"], field["translation"]
                 camera = [limits, field["K"], rotation, translation, -rotation.T @ translation]
-            counters = accumulate(xyz, radius, *counters, *[mx.array(v.astype(np.float32)) for v in camera])
+            counters = accumulate(xyz, radius, *counters, mx.array(row.get("capture", i)),
+                                  *[mx.array(v.astype(np.float32)) for v in camera])
             mx.eval(*counters)
-        seen, front, supported, diverse, _ = counters
-        count = mx.where(mx.array(opacity) > 0.75, 6, 3)
-        remove = (front >= count) & diverse & (~supported) & (front >= seen * 0.65)
-        return np.asarray(remove)
+        seen, front, supported, diverse = counters[:4]
+        return np.asarray(mx.where(diverse & ~supported, front, 0)), np.asarray(seen)
+
+
+def free_space_mask(points, max_sigma, opacity, depth_dir, info):
+    """Occlusion and unknown depth never vote for removal."""
+    front, seen = free_space_votes(points, max_sigma, depth_dir, info)
+    return (front >= np.where(opacity > 0.75, 6, 3)) & (front >= seen * 0.65)
 
 
 def prune(checkpoint, depth_dir, output):
