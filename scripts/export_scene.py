@@ -13,7 +13,6 @@ import numpy as np
 from PIL import Image
 from plyfile import PlyData, PlyElement
 import pycolmap
-import spz
 
 
 def export_ply(checkpoint: Path, output: Path) -> int:
@@ -51,6 +50,8 @@ def export_ply(checkpoint: Path, output: Path) -> int:
 
 
 def export_spz(ply_path: Path, output: Path, count: int):
+    import spz
+
     unpack = spz.UnpackOptions()
     unpack.to_coord = spz.RDF
     pack = spz.PackOptions()

@@ -1,11 +1,14 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
+const exec = promisify(execFile);
+const finished = new Set(["stopped", "done", "error"]);
 const root = fileURLToPath(new URL("../", import.meta.url));
 const jobs = path.join(root, "work", "studio");
 const python = path.join(root, ".venv", "bin", "python");
@@ -57,18 +60,40 @@ async function latestPreview(folder, isX4) {
   return null;
 }
 
-async function readJob(id) {
+async function workerPid(folder) {
+  const pid = Number(await readFile(path.join(folder, "pid"), "utf8"));
+  if (!Number.isSafeInteger(pid) || pid <= 1) return null;
+  const expected = `${path.join(root, "scripts/studio_job.py")} ${folder}`;
+  try {
+    const { stdout } = await exec("ps", ["-ww", "-p", String(pid), "-o", "pgid=,command="]);
+    const processInfo = stdout.trim().match(/^(\d+)\s+(.+)$/);
+    if (Number(processInfo?.[1]) === pid && processInfo[2].endsWith(` ${expected}`)) return pid;
+  } catch (e) { if (e.code !== 1) throw e; }
+  return null;
+}
+
+function groupRunning(pid) {
+  try { process.kill(-pid, 0); return true; }
+  catch (e) { if (e.code === "ESRCH") return false; throw e; }
+}
+
+async function readJob(id, withImage = true) {
   const folder = path.join(jobs, id);
   const job = JSON.parse(await readFile(path.join(folder, "job.json"), "utf8"));
   let state = { stage: "queued" };
   try {
     state = JSON.parse(await readFile(path.join(folder, "state.json"), "utf8"));
   } catch (e) { if (e.code !== "ENOENT") throw e; }
-  if (!["done", "error"].includes(state.stage)) {
+  try {
+    const stoppedPid = Number(await readFile(path.join(folder, "stop-request"), "utf8"));
+    if (!Number.isSafeInteger(stoppedPid) || stoppedPid <= 1) throw new Error("Invalid stopped worker PID");
+    state = { stage: groupRunning(stoppedPid) ? "stopping" : "stopped" };
+  } catch (e) { if (e.code !== "ENOENT") throw e; }
+  if (!finished.has(state.stage) && state.stage !== "stopping") {
     try {
-      const pid = Number(await readFile(path.join(folder, "pid"), "utf8"));
-      process.kill(pid, 0);
+      if (!await workerPid(folder)) throw problem(409, "งานหยุดแล้ว");
     } catch (e) {
+      if (e.status !== 409 && e.code !== "ENOENT") throw e;
       if (e.code !== "ENOENT" || Date.now() - Date.parse(job.created) > 10000) {
         state = { stage: "error", error: "งานหยุดก่อนสร้างโมเดลเสร็จ กรุณานำเข้าคลิปอีกครั้ง" };
       }
@@ -99,8 +124,12 @@ async function readJob(id) {
       } finally { await log.close(); }
     }
   }
-  const preview = state.stage === "done" ? null : await latestPreview(folder, /\.insv$/i.test(job.name));
-  return { ...job, ...state, preview };
+  const live = await access(path.join(folder, "live/cameras.json")).then(() => true, e => {
+    if (e.code === "ENOENT") return false;
+    throw e;
+  });
+  const preview = !withImage || state.stage === "done" ? null : await latestPreview(folder, /\.insv$/i.test(job.name));
+  return { ...job, ...state, preview, live };
 }
 
 async function upload(req, res) {
@@ -197,10 +226,25 @@ async function handle(req, res) {
       return json(res, 200, records.filter(Boolean).sort((a, b) => b.created.localeCompare(a.created)));
     }
   }
+  if (req.method === "POST" && parts.length === 5 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "stop") {
+    const folder = path.join(jobs, parts[3]);
+    const job = await readJob(parts[3]);
+    if (!finished.has(job.stage) && job.stage !== "stopping") {
+      const pid = await workerPid(folder).catch(e => { if (e.code !== "ENOENT") throw e; });
+      if (!pid) throw problem(409, "สถานะงานเปลี่ยนไป กรุณาลองอีกครั้ง");
+      try { process.kill(-pid, "SIGKILL"); }
+      catch (e) { if (e.code !== "ESRCH") throw e; }
+      const marker = path.join(folder, `stop-${randomUUID()}.tmp`);
+      await writeFile(marker, String(pid));
+      await rename(marker, path.join(folder, "stop-request"));
+    }
+    res.writeHead(204);
+    return res.end();
+  }
   if (req.method === "DELETE" && parts.length === 4 && parts[2] === "jobs" && idPattern.test(parts[3])) {
     const folder = path.join(jobs, parts[3]);
     const job = await readJob(parts[3]);
-    if (!["done", "error"].includes(job.stage)) throw problem(409, "กรุณารอให้งานประมวลผลเสร็จก่อนลบ");
+    if (!finished.has(job.stage)) throw problem(409, "กรุณารอให้งานประมวลผลเสร็จก่อนลบ");
     const deleting = path.join(jobs, `.deleting-${parts[3]}`);
     await rename(folder, deleting);
     try {
@@ -211,6 +255,26 @@ async function handle(req, res) {
     }
     res.writeHead(204);
     return res.end();
+  }
+  if (req.method === "GET" && parts.length === 6 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "live") {
+    const folder = path.join(jobs, parts[3], "live");
+    const asset = parts[5];
+    if (asset === "state") {
+      const job = await readJob(parts[3], false);
+      const latest = await readFile(path.join(folder, "latest.json"), "utf8").catch(e => {
+        if (e.code === "ENOENT") return null;
+        throw e;
+      });
+      return json(res, 200, { name: job.name, stage: job.stage, error: job.error, cameras: job.live, model: JSON.parse(latest) });
+    }
+    if (!/^(cameras\.json|points\.ply|(?:train|surface|detail)-\d+\.ply)$/.test(asset)) throw problem(404, "ไม่พบไฟล์พรีวิว");
+    // Open before stat so rotating snapshots can be unlinked while this request streams.
+    const handle = await open(path.join(folder, asset), "r");
+    try {
+      res.writeHead(200, { "Content-Type": asset.endsWith(".json") ? types.json : types.ply,
+        "Content-Length": (await handle.stat()).size, "Cache-Control": "private, max-age=3600" });
+      return await pipeline(handle.createReadStream(), res);
+    } finally { await handle.close(); }
   }
   if (req.method === "GET" && parts.length === 7 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "preview") {
     const [, , , id, , kind, file] = parts;

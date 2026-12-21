@@ -17,7 +17,7 @@ from refine_room import (FIELDS, FILE_FIELDS, load_colmap_scene, model_from, nor
 from surface_evidence import build_depth, free_space_mask, verify_training_evidence
 
 
-def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale, rgb_only):
+def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale, rgb_only, preview_phase="surface", step_offset=0):
     depth_names = {row["view"] for row in info["maps"]}
     train = [c for c in cameras if c.image_name not in info["holdout"]]
     # Full-resolution RGB from hundreds of cameras can exceed unified memory.
@@ -44,6 +44,9 @@ def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale
             opt.update(model, {key: g})
         model.quats = normalize_quats(model.quats)
         mx.eval(loss, *model.trainable_parameters().values())
+        if i == 0 or (i + 1) % 100 == 0 or i + 1 == steps:
+            from live_scene import training_snapshot
+            training_snapshot(model, preview_phase, step_offset + i + 1)
         if i % 40 == 0 or i == steps - 1:
             val = loss.item()
             if not np.isfinite(val):

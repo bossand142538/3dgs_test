@@ -1,5 +1,6 @@
 const el = id => document.getElementById(id);
 const labels = {
+  stopping: "กำลังหยุดงาน", stopped: "หยุดแล้ว",
   queued: "รอประมวลผล", inspect: "กำลังตรวจวิดีโอ", reconstruct: "กำลังหาตำแหน่งกล้อง",
   train: "กำลังเทรนโมเดล", surface: "กำลังตรวจความลึก ลดฝุ่น และเติมผิว", detail: "กำลังเทรนผิวที่ความละเอียดสูงขึ้น", export: "กำลังบันทึกโมเดล", done: "เสร็จแล้ว", error: "สร้างโมเดลไม่สำเร็จ",
 };
@@ -184,30 +185,40 @@ function jobRow(job) {
   actions.className = "job-actions";
   actions.append(stage);
   row.append(info, actions);
+  if (job.live && job.stage !== "done") {
+    const link = document.createElement("a");
+    link.href = `./live.html?job=${encodeURIComponent(job.id)}`;
+    link.textContent = "สำรวจพรีวิว 3D";
+    actions.append(link);
+  }
   if (job.stage === "done") {
     const link = document.createElement("a");
     link.href = `./viewer.html?job=${encodeURIComponent(job.id)}`;
     link.textContent = "เปิดโมเดล";
     actions.append(link);
   }
-  if (["done", "error"].includes(job.stage)) {
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "ลบงาน";
-    remove.onclick = async () => {
-      if (!window.confirm(`ลบงาน “${job.name}” ถาวรหรือไม่? โมเดล สำเนาวิดีโอที่อัปโหลด และไฟล์ประมวลผลของงานนี้จะถูกลบ`)) return;
-      remove.disabled = true;
+  if (job.stage !== "stopping") {
+    const canDelete = ["done", "error", "stopped"].includes(job.stage);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = canDelete ? "ลบงาน" : "หยุดงาน";
+    button.onclick = async () => {
+      const prompt = canDelete ? `ลบงาน “${job.name}” ถาวรหรือไม่? โมเดล สำเนาวิดีโอที่อัปโหลด และไฟล์ประมวลผลของงานนี้จะถูกลบ`
+        : `หยุดประมวลผลงาน “${job.name}” หรือไม่? คุณสามารถลบไฟล์ของงานนี้ได้หลังหยุดแล้ว`;
+      if (!window.confirm(prompt)) return;
+      button.disabled = true;
       try {
-        const res = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { method: "DELETE" });
+        const url = `/api/jobs/${encodeURIComponent(job.id)}`;
+        const res = canDelete ? await fetch(url, { method: "DELETE" }) : await fetch(`${url}/stop`, { method: "POST" });
         if (!res.ok && res.status !== 404) throw new Error((await res.json()).error);
         await refresh();
       } catch (error) {
-        window.alert(error.message || "ลบงานไม่สำเร็จ กรุณาลองอีกครั้ง");
+        window.alert(error.message || "ทำรายการไม่สำเร็จ กรุณาลองอีกครั้ง");
       } finally {
-        remove.disabled = false;
+        button.disabled = false;
       }
     };
-    actions.append(remove);
+    actions.append(button);
   }
   if (job.error || job.detail) {
     const detail = document.createElement("p");

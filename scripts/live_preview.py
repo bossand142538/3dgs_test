@@ -6,8 +6,10 @@ def add_live_preview(source, scope):
     if not os.environ.get("SPLAT_STUDIO_PREVIEW"):
         return source
     from PIL import Image
+    from live_scene import training_snapshot
 
     def publish(model, camera, width, height, tile_size, degree, folder, step):
+        training_snapshot(model, "train" if folder.name == "training" else "detail", step)
         mx = scope["mx"]
         views, intrinsics = scope["camera_batch_arrays"]([camera], [0])
         points = mx.zeros((1, 1, model.means.shape[1], 2), dtype=mx.float32)

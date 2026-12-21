@@ -17,6 +17,7 @@ def run(folder):
     job = json.loads((folder / "job.json").read_text())
     source = folder / "source" / job["name"]
     workspace = folder / "reconstruction"
+    os.environ["SPLAT_STUDIO_LIVE_DIR"] = str(folder.resolve() / "live")
     env = os.environ.copy()
 
     def status(stage, error=None, steps=STEPS):

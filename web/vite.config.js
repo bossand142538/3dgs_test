@@ -12,6 +12,7 @@ export default defineConfig({
     rolldownOptions: {
       input: {
         studio: fileURLToPath(new URL("./index.html", import.meta.url)),
+        live: fileURLToPath(new URL("./live.html", import.meta.url)),
         viewer: fileURLToPath(new URL("./viewer.html", import.meta.url)),
         pipeline: fileURLToPath(new URL("./pipeline.html", import.meta.url)),
       },

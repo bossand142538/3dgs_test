@@ -68,7 +68,8 @@ def train_detail(dataset, training, output, steps=540, long_edge=1280, depth=Non
     with np.load(color_dir / checkpoint.name) as data:
         model = model_from([data[key] for key in FILE_FIELDS])
         maximum = int(data["max_sh_degree"])
-    fit(model, scene.cameras, (width, height), depth, info, stereo_steps, degree, scene.scene_scale, False)
+    fit(model, scene.cameras, (width, height), depth, info, stereo_steps, degree, scene.scene_scale, False,
+        preview_phase="detail", step_offset=rgb_steps)
     report = {**source, "width": width, "height": height,
               "detailSteps": steps, "steps": source["steps"] + steps,
               "detailRgbSteps": rgb_steps, "detailStereoSteps": stereo_steps,

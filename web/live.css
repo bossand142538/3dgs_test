@@ -1,0 +1,14 @@
+.live-title,.live-stage,.live-tools { display:flex; align-items:center; gap:12px 20px; flex-wrap:wrap }
+.live-title,.live-stage { justify-content:space-between }
+.live-title { margin-bottom:18px }
+#filename { color:var(--muted); overflow-wrap:anywhere }
+.live-card { overflow:hidden }
+.live-stage,.live-tools { padding:12px 18px }
+#stage { font-weight:650; color:var(--ink) }
+#revision,.live-help { color:var(--muted); font-size:.9rem }
+#live-viewport { position:relative; background:#17211f; height:clamp(300px,64dvh,820px) }
+#live-viewport canvas { display:block; width:100%; height:100%; touch-action:none }
+#notice { position:absolute; left:14px; bottom:14px; right:14px; pointer-events:none; color:white; background:#18221ee8; padding:8px 12px; border-radius:6px }
+.live-tools label { display:flex; align-items:center; gap:.45rem; font-size:.92rem }
+.live-tools select { max-width:min(53vw,320px); padding:6px }
+.live-help { margin-top:9px }

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="th">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Splat Studio · สำรวจสถานที่</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, "Noto Sans Thai", sans-serif;
+      background: #111816;
+      color: #f2f3eb;
+    }
+    body {
+      margin: 0;
+    }
+    main {
+      position: relative;
+      height: 100dvh;
+      min-height: 430px;
+      overflow: hidden;
+      background: #151a18;
+    }
+    #canvas {
+      position: absolute;
+      inset: 0;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      outline: none;
+    }
+    header,
+    footer,
+    .message,
+    .touch {
+      position: absolute;
+      z-index: 1;
+    }
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 22px 26px;
+      inset: 0 0 auto;
+      background: linear-gradient(#111815dc, transparent);
+      pointer-events: none;
+    }
+    h1 {
+      font-size: clamp(16px, 2.1vw, 26px);
+      margin: 0;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      overflow-wrap: anywhere;
+    }
+    .state {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #e5ebdf;
+      margin-top: 5px;
+    }
+    .state:before {
+      content: "";
+      height: 7px;
+      width: 7px;
+      background: #d5a774;
+      border-radius: 50%;
+    }
+    main[data-state="ready"] .state:before {
+      background: #b9e284;
+    }
+    button,
+    select,
+    .pick {
+      font: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #f4f5ec;
+      background: #19221eee;
+      border: 1px solid #546158;
+      border-radius: 9px;
+      padding: 8px 12px;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    button:hover,
+    .pick:hover,
+    button:focus-visible,
+    select:focus-visible {
+      border-color: #d3efbd;
+      background: #2d3930;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 2px solid #d0edab;
+    }
+    .tools {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .message {
+      top: 45%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(90%, 430px);
+      padding: 20px;
+      background: #18211df7;
+      border: 1px solid #526056;
+      border-radius: 14px;
+      box-shadow: 0 5px 30px #0006;
+      text-align: center;
+    }
+    .message p {
+      margin: 0 0 14px;
+    }
+    .message[hidden],
+    [hidden] {
+      display: none !important;
+    }
+    footer {
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(transparent, #101813e8 25%, #101713);
+      padding: 40px 26px 16px;
+    }
+    .bar,
+    .keys {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .bar {
+      max-width: 1100px;
+      margin: auto;
+    }
+    .bar input {
+      accent-color: #bfe690;
+      flex: 1;
+      min-width: 45px;
+    }
+    .bar output {
+      font-variant-numeric: tabular-nums;
+      min-width: 50px;
+      text-align: center;
+    }
+    .keys {
+      margin: 10px auto 0;
+      max-width: 1100px;
+      justify-content: space-between;
+      color: #cad5cb;
+      font-size: 12px;
+    }
+    .touch {
+      right: 16px;
+      bottom: 125px;
+      display: none;
+    }
+    .touch button {
+      font-size: 20px;
+    }
+    .keys a {
+      color: #cbe7a5;
+    }
+    .pick {
+      display: inline-block;
+      position: relative;
+    }
+    .pick input {
+      cursor: pointer;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+    .pick:focus-within {
+      outline: 2px solid #d0edab;
+    }
+    .tools select {
+      max-width: 150px;
+    }
+    @media (max-width: 650px) {
+      header {
+        padding: 12px;
+        gap: 6px;
+      }
+      .tools {
+        gap: 4px;
+      }
+      .tools select,
+      .tools button {
+        padding: 5px 6px;
+        font-size: 11px;
+      }
+      footer {
+        padding: 40px 12px 10px;
+      }
+      .bar {
+        gap: 6px;
+      }
+      .keys {
+        align-items: flex-end;
+        gap: 5px;
+      }
+      .keys span {
+        max-width: 73%;
+      }
+    }
+    @media (pointer: coarse) {
+      .touch {
+        display: block;
+      }
+      .keys .desktop {
+        display: none;
+      }
+    }
+  </style>
+  <main id="app" data-state="loading">
+    <div id="canvas"></div>
+    <header>
+      <div>
+        <h1 id="title">สำรวจสถานที่</h1>
+        <div class="state" id="state" role="status" aria-live="polite">
+          กำลังเปิดฉาก
+        </div>
+      </div>
+      <div class="tools">
+        <select id="component" aria-label="พื้นที่"></select
+        ><select id="quality" aria-label="คุณภาพการแสดงผล">
+          <option value="normal">คุณภาพสมดุล</option>
+          <option value="high">รายละเอียดสูง</option>
+          <option value="low">ประหยัดกราฟิก</option></select
+        ><button id="expand" title="เต็มจอ" aria-label="เต็มจอ">⛶</button>
+      </div>
+    </header>
+    <div class="message" id="message" hidden>
+      <p id="notice"></p>
+      <label class="pick" id="pickLabel"
+        >เลือก scene-data.zip<input type="file" accept=".zip" id="pick"
+      /></label>
+      <button id="retry" hidden>ลองอีกครั้ง</button>
+    </div>
+    <div class="touch">
+      <button data-move="KeyW" aria-label="เดินหน้า">↑</button
+      ><button data-move="KeyS" aria-label="ถอยหลัง">↓</button>
+    </div>
+    <footer>
+      <div class="bar">
+        <button id="previous" aria-label="ตำแหน่งก่อนหน้า">←</button
+        ><output id="time">0:00</output
+        ><input
+          id="timeline"
+          type="range"
+          min="0"
+          max="0"
+          step="1"
+          value="0"
+          aria-label="ตำแหน่งกล้องตามเวลา"
+        /><button id="next" aria-label="ตำแหน่งถัดไป">→</button>
+      </div>
+      <div class="keys">
+        <span
+          >ลากเพื่อมองรอบตัว
+          <span class="desktop"
+            >· W A S D เพื่อเดิน · ⇧ เพื่อเดินเร็ว</span
+          ></span
+        ><a id="download" href="scene-data.zip" download>ดาวน์โหลดดูออฟไลน์</a>
+      </div>
+    </footer>
+  </main>
+  <script type="application/json" id="meta">
+    __LARGE_SCENE_JSON__
+  </script>
+  <!--APP-->
+</html>

@@ -1,6 +1,7 @@
 """Run a calibrated X4 rig job inside Splat Studio's worker lock."""
 
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -126,7 +127,18 @@ def process(source, work, mode, probe, status, frame_count=None, resolution=None
             "3",
             work / "raw" / lens / "%04d.jpg",
         ]
-    run("extract.log", *args)
+    raw_dir = work / "raw"
+    if sys.platform == "darwin" and not any(raw_dir.glob("[ab]/[0-9]*.jpg")):
+        try:
+            run("extract.log", args[0], "-hwaccel", "videotoolbox", *args[1:])
+        except subprocess.CalledProcessError:
+            (work / "logs/extract.log").replace(work / "logs/extract-videotoolbox.log")
+            # Restart both streams together if hardware decoding fails partway.
+            for frame in raw_dir.glob("[ab]/[0-9]*.jpg"):
+                frame.unlink()
+            run("extract.log", *args)
+    else:
+        run("extract.log", *args)
     script("prepare_sfm", work)
     script("set_rig", work, source)
     sfm = work / "sfm"
@@ -160,6 +172,12 @@ def process(source, work, mode, probe, status, frame_count=None, resolution=None
     if not models or max(m.num_reg_frames() for m in models) < 3:
         raise ValueError("หาตำแหน่งกล้องไม่พอสำหรับสร้างฉาก 360")
     raw = max(models, key=lambda m: m.num_reg_frames())
+    if destination := os.environ.get("SPLAT_STUDIO_LIVE_DIR"):
+        from live_scene import publish_cameras
+        try:
+            publish_cameras(raw, Path(destination))
+        except Exception as exc:
+            print(f"Skipping camera preview: {exc}", flush=True)
     captures = sorted(int(Path(im.name).stem.split("_")[-1]) for im in raw.images.values()
                       if im.name.startswith("a/"))
     (work / "captures.json").write_text(json.dumps(captures))

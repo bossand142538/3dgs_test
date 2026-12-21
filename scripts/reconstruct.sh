@@ -47,9 +47,23 @@ echo "SfM feature backend: $backend"
   --ImageReader.single_camera 1 --ImageReader.camera_model SIMPLE_RADIAL \
   "${extract[@]}" --SiftExtraction.max_num_features 6144 \
   > "$output/logs/features.log" 2>&1
-"$binary" sequential_matcher --database_path "$output/database.db" \
-  "${match[@]}" --SequentialMatching.overlap 10 \
-  > "$output/logs/match.log" 2>&1
+if [[ "$backend" == metal && ! -d "$video" ]]; then
+  # The Metal sequential matcher uses offsets 1, 2, 4, ... for overlap 10.
+  # Submit that same graph in batches instead of launching work per image.
+  (cd "$output/frames" && export LC_ALL=C && printf '%s\n' frame_*.jpg) | awk '{
+    names[NR] = $0
+  } END {
+    for (i = 1; i <= NR; i++)
+      for (d = 1; d <= 512 && i + d <= NR; d *= 2)
+        print names[i], names[i + d]
+  }' > "$output/pairs.txt"
+  "$binary" matches_importer --database_path "$output/database.db" \
+    --match_type pairs --match_list_path "$output/pairs.txt" "${match[@]}" \
+    > "$output/logs/match.log" 2>&1
+else
+  "$binary" sequential_matcher --database_path "$output/database.db" \
+    "${match[@]}" --SequentialMatching.overlap 10 > "$output/logs/match.log" 2>&1
+fi
 "$binary" mapper --database_path "$output/database.db" --image_path "$output/frames" \
   --output_path "$output/sparse" --Mapper.num_threads 8 > "$output/logs/map.log" 2>&1
 
@@ -71,6 +85,9 @@ fi
 echo "sparse/$(basename "$best_model")" > "$output/sparse-model.txt"
 
 "$binary" model_analyzer --path "$best_model" 2>&1 | tee "$output/logs/reconstruction.log"
+if [[ -n "${SPLAT_STUDIO_LIVE_DIR:-}" ]]; then
+  .venv/bin/python scripts/live_scene.py "$best_model" "$SPLAT_STUDIO_LIVE_DIR" || echo "Could not publish camera preview" >&2
+fi
 "$binary" image_undistorter --image_path "$output/frames" --input_path "$best_model" \
   --output_path "$output/colmap" --output_type COLMAP --max_image_size 1600 \
   > "$output/logs/undistort.log" 2>&1
