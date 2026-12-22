@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เทียบจากเฟรมจริง · Splat Studio</title>
+<style>
+  *{box-sizing:border-box}
+  body{max-width:1440px;margin:auto;padding:clamp(14px,3vw,38px);background:#151717;color:#f6f6f4;font:16px/1.55 system-ui,sans-serif}
+  h1{font-size:1.42rem;margin:0} p{max-width:78ch;color:#c6cac8;margin:.4em 0}
+  header,nav,footer{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  nav{max-width:100%;gap:6px} select,button{font:inherit;background:#282d2e;border-radius:9px;color:inherit;cursor:pointer;border:1px solid #4e5454;padding:7px 10px}
+  select{max-width:100%;min-width:0} a{color:#a3e3c9} #numbers{margin:12px 0;font-variant-numeric:tabular-nums;color:#a3e3c9}
+  #view{overflow:auto;max-height:68vh;border-radius:9px}
+  figure{position:relative;margin:0 auto;width:fit-content;max-width:100%;cursor:ew-resize;touch-action:pan-y}
+  img{display:block;max-width:100%;max-height:68vh;pointer-events:none;user-select:none}
+  #left{position:absolute;inset:0;clip-path:inset(0 50% 0 0)} #bar{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;box-shadow:0 0 4px #000}
+  #view.native figure,#view.native img{max-width:none;max-height:none;touch-action:pan-x pan-y;cursor:default}
+  footer{padding:12px 0}input{flex:1;min-width:60px;accent-color:#9cd9bd}
+  @media(max-width:720px){nav{width:100%}select{flex:1}footer{gap:7px;font-size:14px}footer button{padding:5px 7px}}
+  h2{font-size:1.1rem;margin:28px 0 10px}.plots{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:940px}
+  .plots>div{min-width:0;background:#1f2222;padding:10px 12px 3px;border-radius:12px;color:#9fe4cb}
+  .plots>div:first-child{color:#ffb596}.plots svg{display:block;width:100%}
+</style>
+<header>
+<h1>เทียบจากเฟรมเดียวกัน</h1>
+<nav><button id="prev" aria-label="ภาพก่อนหน้า">←</button><select id="shots" aria-label="เลือกเฟรม"></select><button id="next" aria-label="ภาพถัดไป">→</button></nav>
+<select id="mode" aria-label="เลือกชุดเปรียบเทียบ"><option>รุ่นก่อน / รุ่นใหม่</option><option>ต้นฉบับ / รุ่นใหม่</option><option>ต้นฉบับ / รุ่นก่อน</option></select>
+</header>
+<div id="numbers" aria-live="polite"></div>
+<div id="view"><figure><img id="right" alt="ภาพด้านขวา"><img id="left" alt="ภาพด้านซ้าย"><div id="bar"></div></figure></div>
+<footer><a id="a" target="_blank" rel="noopener"></a><input id="range" aria-label="เลื่อนเส้นเปรียบเทียบ" type="range" min="0" max="100" value="50"><a id="b" target="_blank" rel="noopener"></a><button id="zoom">1:1</button></footer>
+<p>ภาพจริงมาจากเฟรมที่กันไว้ทดสอบ ภาพของแต่ละรุ่นเรนเดอร์ด้วยตำแหน่งกล้องที่รุ่นนั้นคำนวณ แล้วเทียบที่พิกเซลเดียวกัน สีเทาแทนพื้นที่ที่ตัดออกจากการวัด</p>
+<p>เส้นทางกล้องอาจต่างกัน จึงเทียบเฉพาะสีและรายละเอียดในภาพ <a href="../metrics.json">ดูค่าที่วัดได้</a></p>
+<section id="paths" hidden>
+  <h2>เส้นทางที่คำนวณได้เมื่อมองจากด้านบน</h2>
+  <div class="plots">
+    <div><strong>รุ่นก่อน</strong><svg id="old-path" role="img" aria-label="เส้นทางรุ่นก่อน" viewBox="0 0 368 240"></svg></div>
+    <div><strong>รุ่นใหม่</strong><svg id="new-path" role="img" aria-label="เส้นทางรุ่นใหม่" viewBox="0 0 368 240"></svg></div>
+  </div>
+  <p>จุดโปร่งคือจุดเริ่ม เส้นสีคือช่วงที่ผ่านมาจนถึงเฟรมที่เลือก แต่ละกราฟปรับขนาดให้พอดีและหันมุมแรกขึ้นด้านบน จึงใช้ดูรูปเส้นทางได้ แต่ใช้วัดระยะจริงไม่ได้</p>
+</section>
+<script>
+const samples=/*SAMPLES*/;
+const get=id=>document.getElementById(id);
+const shots=get("shots"),mode=get("mode"),range=get("range"),view=get("view"),frame=document.querySelector("figure");
+const names={photo:"ต้นฉบับ",previous:"รุ่นก่อน",current:"รุ่นใหม่"};
+for (const [i,s] of samples.entries()) shots.add(new Option((i+1)+" / "+samples.length+" · "+s.name,i));
+const paths=/*TRAJECTORIES*/;
+function plot(id,points,capture) {
+  const root=get(id);
+  const index=points.findIndex(p=>p[0]===capture);
+  root.replaceChildren();
+  if(index<0)return;
+  function node(name,attrs) {
+    const item=document.createElementNS("http://www.w3.org/2000/svg",name);
+    for(const [key,value] of Object.entries(attrs))item.setAttribute(key,value);
+    root.append(item);
+  }
+  const line=points.map(([,x,y])=>x+","+y);
+  for (const [series,stroke] of [[line,"#5d6968"],[line.slice(0,index+1),"currentColor"]]) {
+    node("polyline",{points:series.join(" "),fill:"none",stroke,"stroke-width":2.2,"stroke-linejoin":"round"});
+  }
+  node("circle",{cx:points[0][1],cy:points[0][2],r:4.5,stroke:"white","stroke-width":2,fill:"#1f2222"});
+  node("circle",{cx:points[index][1],cy:points[index][2],r:6.5,stroke:"#171a1a","stroke-width":1.5,fill:"currentColor"});
+}
+function display(index) {
+  shots.selectedIndex=(index+samples.length)%samples.length;
+  const s=samples[shots.selectedIndex];
+  if(paths){
+    get("paths").hidden=false;
+    plot("old-path",paths[0],s.capture);
+    plot("new-path",paths[1],s.capture);
+  }
+  const [left,right]=[["previous","current"],["photo","current"],["photo","previous"]][mode.selectedIndex];
+  for(const [side,id,key] of [["left","a",left],["right","b",right]]){
+    get(side).src=get(id).href=s[key];
+    get(side).alt=get(id).textContent=names[key];
+  }
+  get("numbers").textContent="PSNR รุ่นก่อน "+s.before.toFixed(2)+" dB · รุ่นใหม่ "+s.after.toFixed(2)+" dB · เทียบได้ "+(100*s.coverage).toFixed(1)+"% ของภาพ";
+}
+function slide(){
+  const pos=frame.clientWidth ? (view.scrollLeft+Math.min(view.clientWidth,frame.clientWidth)*range.value/100)/frame.clientWidth*100 : 50;
+  get("left").style.clipPath="inset(0 "+(100-pos)+"% 0 0)";
+  get("bar").style.left=pos+"%";
+}
+get("prev").onclick=()=>display(shots.selectedIndex-1);
+get("next").onclick=()=>display(shots.selectedIndex+1);
+shots.onchange=mode.onchange=()=>display(shots.selectedIndex);
+view.onscroll=range.oninput=slide;
+get("zoom").onclick=()=>{
+  const native=view.classList.toggle("native");
+  get("zoom").textContent=native?"พอดี":"1:1";
+  view.scrollTo((frame.clientWidth-view.clientWidth)/2,(frame.clientHeight-view.clientHeight)/2);
+  slide();
+};
+function drag(e){
+  const rect=frame.getBoundingClientRect();
+  range.value=100*(e.clientX-Math.max(rect.left,view.getBoundingClientRect().left))/Math.min(view.clientWidth,frame.clientWidth);
+  slide();
+}
+frame.onpointerdown=e=>{
+  if (view.classList.contains("native")) return;
+  frame.setPointerCapture(e.pointerId);drag(e);
+};
+frame.onpointermove=e=>{if(frame.hasPointerCapture(e.pointerId))drag(e)};
+new ResizeObserver(slide).observe(frame);
+display(0);
+</script>
+</html>

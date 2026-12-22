@@ -234,6 +234,8 @@ def replay(job, original=None):
     with TemporaryDirectory(prefix="studio-replay-") as folder:
         tmp = Path(folder)
         decoded = physical_exposures(work, source, tmp)
+        from x4.rig_support import replay as replay_poses
+        support = replay_poses(work, source, tmp / "pose-support")
         targets = color_targets(work, source, tmp)
         seeds = detail_initialization(work, tmp)
         outputs = exported_views(job, tmp)
@@ -248,6 +250,7 @@ def replay(job, original=None):
     return dict(
         sourceSHA256=verified["sourceSHA256"],
         physicalFrames=decoded,
+        additionalPoseFrames=support,
         highResolutionViews=targets,
         verifiedInitialSplats=seeds,
         verifiedOutputs=outputs,

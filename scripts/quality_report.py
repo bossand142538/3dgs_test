@@ -102,6 +102,31 @@ def quality_report(work, record, meta):
             f"เปิดใช้พิกเซลต้นฉบับคืนบางส่วนใน {review['releasedViews']:,} ภาพ "
             "[หลักฐานการทวนหน้ากาก](silhouette-review.json)"
         )
+    if (work / "sfm/pair-selection.json").is_file():
+        pairs = read("sfm/pair-selection.json")
+        prep.append(
+            f"- เลือกภาพคู่สำหรับหาตำแหน่งกล้องจาก {pairs['captures']:,} จังหวะ "
+            f"จับคู่ตามเวลา {pairs['temporal']:,} คู่ และข้ามเลนส์ {pairs['cross']:,} คู่"
+        )
+    if (work / "sfm/pose-support.json").is_file():
+        support = read("sfm/pose-support.json")
+        if support["applied"]:
+            before, after = support["before"], support["after"]
+            check = support["validation"]
+            prep.append(
+                f"- ใช้ภาพคู่จากต้นฉบับเพิ่ม {support['extra']['selected']:,} จังหวะเพื่อหาตำแหน่งกล้องเท่านั้น "
+                f"กู้ได้จาก {before['captures']:,} เป็น {after['captures']:,} จังหวะ "
+                f"ช่วงขาดยาวสุดจาก {before['longestGap']} เหลือ {after['longestGap']} จังหวะ "
+                "ตัดภาพเสริมออกก่อนเตรียมข้อมูลเทรน"
+            )
+            prep.append(
+                f"  - ตรวจคู่ภาพที่กันไว้หลังคำนวณเส้นทาง บริเวณเดิม {check['original']['pairs']:,} คู่ "
+                f"จุดที่สอดคล้องกันเฉลี่ยต่อคู่ {check['original']['agreement']:.1%} → "
+                f"{check['candidate']['agreement']:.1%} ช่วงที่กู้เพิ่ม {check['added']['pairs']:,} คู่ "
+                f"เฉลี่ย {check['added']['agreement']:.1%}"
+            )
+        else:
+            prep.append("- ผลการหาตำแหน่งด้วยภาพเสริมยังไม่ผ่านการตรวจ ระบบเก็บเส้นทางจากรอบแรก")
     if (work / "loop-closure.json").is_file():
         review = read("loop-closure.json")
         decision = "ใช้รอบตรวจซ้ำ" if review["accepted"] else "คงรอบแรก"

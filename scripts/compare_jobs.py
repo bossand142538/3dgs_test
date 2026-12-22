@@ -34,8 +34,11 @@ def compare_jobs(
     opacity_audit=False,
     review=False,
     boundary_review=False,
+    rgb_only=False,
 ):
     """Compare on a common grid. The stereo audit always comes from the current job."""
+    if rgb_only and (opacity_audit or boundary_review):
+        raise ValueError("Depth and boundary diagnostics require aligned trajectories")
     if grid not in ("current", "previous", "observations"):
         raise ValueError("Unknown evaluation grid")
     if output.exists() or any(
@@ -54,6 +57,11 @@ def compare_jobs(
         observations = current / "reconstruction/observations"
     elif grid == "observations":
         raise ValueError("This job did not record original exposure observations")
+    writer = None
+    if rgb_only and review:
+        from sensor_review import SensorReview
+
+        writer = SensorReview(output)
     compare(
         current / "reconstruction",
         split,
@@ -68,9 +76,13 @@ def compare_jobs(
         same_sensor=camera in {"perspective", "x4"},
         labels=labels,
         opacity_audit=opacity_audit,
+        rgb_only=rgb_only,
+        review_pixels=writer,
         observations=observations,
     )
-    if review:
+    if writer is not None:
+        writer.finish()
+    elif review:
         from inspection_views import inspection
 
         inspection(previous / "reconstruction", current / "reconstruction", before, after, output)
@@ -86,6 +98,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("previous", "current", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument(
+        "--rgb-only",
+        action="store_true",
+        help="Compare the same physical exposures even when trajectories differ. Excludes depth.",
+    )
     parser.add_argument("--opacity-audit", action="store_true")
     parser.add_argument(
         "--boundary-review", action="store_true", help="Measure visible pixels inside coarse masks"

@@ -239,6 +239,8 @@ def compare(
     observations=None,
     labels=None,
     opacity_audit=False,
+    rgb_only=False,
+    review_pixels=None,
 ):
     import mlx.core as mx
     from refine_room import camera_batch_arrays, image_to_u8, load_colmap_scene, render
@@ -249,6 +251,10 @@ def compare(
     sources = (data, work / "stereo", audit_dir, split.parent, baseline.parent, enhanced.parent)
     if output.resolve() in {source.resolve() for source in sources}:
         raise ValueError("Choose a comparison directory separate from the inputs")
+    if rgb_only and (not same_sensor or opacity_audit):
+        raise ValueError("An RGB-only comparison needs the same sensor and no depth audit")
+    if review_pixels is not None and not rgb_only:
+        raise ValueError("Source pixel review requires an RGB-only comparison")
     if same_sensor and (not baseline_work or images or output.exists()):
         raise ValueError("Sensor comparison needs another job, --no-images and a fresh output")
     audit = json.loads((audit_dir / "metrics.json").read_text())
@@ -258,7 +264,7 @@ def compare(
     cameras = {cam.image_name: cam for cam in scene.cameras}
     rgb_names, depth_names = evaluation_views(cameras, saved, audit)
     scored = rgb_names
-    if labels:
+    if labels or rgb_only:
         rgb_names = set(saved["withheld"]) - set(saved["fully_masked_views"])
     if (baseline_work is None) != (baseline_split is None):
         raise ValueError("Comparing runs requires both baseline-work and baseline-split")
@@ -273,7 +279,7 @@ def compare(
         previous = json.loads(baseline_split.read_text())
         if evaluation_views(original, previous, audit) != (scored, depth_names):
             raise ValueError("Models must have the same held-out evaluation views")
-        if labels and set(previous["withheld"]) - set(previous["fully_masked_views"]) != rgb_names:
+        if (labels or rgb_only) and set(previous["withheld"]) - set(previous["fully_masked_views"]) != rgb_names:
             raise ValueError("Different sets of usable physical captures in the benchmark")
         if same_sensor:
             from sensor_comparison import RigComparison, SensorComparison
@@ -301,7 +307,14 @@ def compare(
                 Path(current.image_path).read_bytes() != Path(prior.image_path).read_bytes()
             ):
                 raise ValueError(f"Source view or calibration differs for {name}")
-        alignment = trajectory_scale(original, cameras, set(audit["holdout_times"]))
+        if rgb_only:
+            # Registration repairs can change the path by more than a similarity.
+            # Compare physical exposures, never depths in incompatible coordinates.
+            depth_names = set()
+            if review_pixels is not None:
+                review_pixels.camera_paths(original,cameras)
+        else:
+            alignment = trajectory_scale(original, cameras, set(audit["holdout_times"]))
     if observations:
         refs = [cameras[name] for name in rgb_names | depth_names]
         for view in with_observations(refs, observations, (size, height)):
@@ -372,7 +385,7 @@ def compare(
                     scores["regions"] = regional_error(regions, ref, estimate)
                 if semantic is not None:
                     scores["semantic"] = score_regions(ref, estimate, rgba[:, :, 3] > 0, semantic)
-            if images:
+            if images or review_pixels is not None:
                 photos.append(image_to_u8(np.asarray(pred[0])))
             if measured is not None:
                 scale = alignment["depth_scale"] if alignment and label == "baseline" else 1.0
@@ -396,6 +409,8 @@ def compare(
                     overlay[near] = [255, 54, 20]
                     overlays.append(overlay)
             row[label] = scores
+        if review_pixels is not None:
+            review_pixels(row, photos, rgba[..., 3] > 0)
         if images:
             titles = [f"Reference   {name}", "Previous model", "New model"]
             row["comparison"] = save_panels(output, "rgb", name, photos, titles)
@@ -444,6 +459,14 @@ def compare(
             "use identical neutral context for SSIM. Depth compared along the new stereo rays."
         )
         summary.pop("region_rule")
+    if rgb_only:
+        for key in ("depth_rule","depth_coverage_all_withheld_percent","depth_size","depth_pixels"):
+            summary.pop(key)
+        summary["comparison"]="rgb-only"
+        summary["rgb_rule"]=(
+            "All usable held-out exposures on the common sensor grid and intersection of both masks. "
+            "Each reconstruction uses its own estimated pose for that exposure. No depth comparison."
+        )
     if opacity_audit:
         summary["early_alpha_rule"]=(
             "Pooled visible opacity at Z < 80% of measured stereo Z, as a percentage "

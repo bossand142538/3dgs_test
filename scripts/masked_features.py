@@ -1,5 +1,6 @@
 """Overlap SIFT extraction with segmentation. Match only fully masked features."""
 
+import re
 import sqlite3
 from contextlib import closing
 
@@ -34,7 +35,7 @@ def ordered_observations(points, descriptors):
     return points[order], descriptors[order]
 
 
-def apply_masks(database, folder, expected, *, canonical=False):
+def apply_masks(database, folder, expected, *, canonical=False, rig=False):
     """Commit all masks together in a private database, before any matching."""
     if not database.is_file() or not expected:
         raise ValueError("Missing SIFT database or image list")
@@ -52,7 +53,10 @@ def apply_masks(database, folder, expected, *, canonical=False):
             raise ValueError("Incomplete feature extraction")
         total = removed = 0
         for index, name, h, w in photos:
-            if "/" in name or name in {"..", "."}:
+            if rig:
+                if not re.fullmatch(r"[ab]/frame_[0-9]{5,}\.jpg", name):
+                    raise ValueError("Expected a paired fisheye frame name")
+            elif "/" in name or name in {"..", "."}:
                 raise ValueError("Expected a plain perspective frame name")
             mask = cv2.imread(str(folder / (name + ".png")), cv2.IMREAD_GRAYSCALE)
             original = []

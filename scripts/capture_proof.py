@@ -24,6 +24,9 @@ def inputs(work):
     folders = [photos, masks, root / "colmap/sparse", data / "sparse", root / "stereo"]
     if (root / "moving").is_dir():
         folders += [root / f for f in ("raw", "moving", "sfm/sparse")]
+        if (root / "sfm/pose-support.json").is_file():
+            from x4.rig_support import verify as verify_support
+            verify_support(root)
         if (root / "sfm/lens-review.json").is_file():
             from x4.refine_lenses import verify
 
@@ -38,7 +41,10 @@ def inputs(work):
         folders.append(root / "feature-masks")
     if (root / "loop-closure.json").is_file():
         names.update(("loop-closure.json", "registration.json", "sparse-model.txt"))
-    for name in ("sfm/calibrated-rig.json", "sfm/factory-rig.json", "sfm/lens-review.json"):
+    for name in (
+        "sfm/calibrated-rig.json", "sfm/factory-rig.json", "sfm/lens-review.json",
+        "sfm/pair-selection.json", "sfm/pose-support.json",
+    ):
         if (root / name).is_file():
             names.add(name)
     if (root / "sfm/factory-sparse").is_dir():

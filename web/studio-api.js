@@ -1,3 +1,4 @@
+import { cameraReview } from "./camera-review.js";
 import { scenePreset } from "./quality-modes.js";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -67,6 +68,7 @@ async function completionInfo(folder) {
     if (audit && selection) {
       const test = selection.test;
       info.automatic = {
+        cameraReview: await cameraReview(path.join(folder, "reconstruction"), provenance.evidence),
         hasReport: Boolean(provenance.evidence?.["quality-report.md"]),
         hasObservations: Boolean(provenance.evidence?.["observation-proof.html"]),
         hasSourceReview: Boolean(provenance.evidence?.["source-review.html"]),
@@ -138,6 +140,9 @@ async function readJob(id, withImage = true) {
   if (state.stage === "reconstruct") {
     const logs = await readdir(path.join(folder, "reconstruction/logs")).catch(() => []);
     state.detail = logs.includes("project-model.log") ? "กำลังเตรียมตำแหน่งกล้องเสมือน"
+      : isX4 && logs.includes("project-images.log") ? "กำลังแปลงมุมมองจากทั้งสองเลนส์"
+      : logs.includes("bridge-tri.log") ? "กำลังตรวจความต่อเนื่องของตำแหน่งกล้อง"
+      : logs.includes("bridge-extract.log") || logs.includes("bridge-extract-software.log") ? "กำลังใช้ภาพจริงระหว่างเฟรมเพื่อหาตำแหน่งกล้องที่ขาด"
       : logs.includes("undistort.log") ? "กำลังปรับภาพตามตำแหน่งกล้อง"
       : logs.includes("map.log") || logs.includes("mapping.log") ? "กำลังคำนวณตำแหน่งกล้องจากจุดที่จับคู่ได้"
       : logs.includes("match.log") ? "กำลังจับคู่จุดระหว่างเฟรม"

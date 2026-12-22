@@ -56,7 +56,9 @@ def candidate_rate(stream, fps, mode, explicit_count):
     return rate_sampling_plan(stream, 2 * fps)[1]
 
 
-def select_captures(work, candidates, available, fps, decoded_fps, *, sensor_side=None):
+def select_captures(
+    work, candidates, available, fps, decoded_fps, *, sensor_side=None, hardware=None
+):
     cv2.setNumThreads(1)
     count = min(available, max(3, round(available * fps / decoded_fps)))
 
@@ -88,5 +90,7 @@ def select_captures(work, candidates, available, fps, decoded_fps, *, sensor_sid
         meanSharpness=float(scores.mean()) if scores is not None else None,
         selectedSharpness=float(scores[indices].mean()) if scores is not None else None,
     )
+    if hardware is not None:
+        report["hardware"] = hardware
     (work / "sampling.json").write_text(json.dumps(report, indent=2) + "\n")
     return count

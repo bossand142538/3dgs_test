@@ -134,6 +134,8 @@ function renderDetails() {
   el("scene-name").textContent = job.name;
   const sampling = /\.insv$/i.test(job.name) ? "จังหวะ" : "เฟรม";
   const auto = job.automatic;
+  const { revisits, recovered, lensTracks } = auto?.cameraReview || {};
+  const percent = value => (100 * value).toFixed(1) + "%";
   const entries = [
     ["สถานะ", labels[job.stage] || job.stage],
     ["รุ่นทดลอง", job.trial && "ส่งออกจากโมเดลที่เทรนไว้ ยังไม่ได้ทดสอบระบบใหม่ครบทุกขั้นตอน"],
@@ -151,6 +153,9 @@ function renderDetails() {
     ["โค้ดเมื่อเริ่มและจบ", auto && (auto.codeStable ? "ตรงกัน" : "ตรวจสอบรายงาน")],
     ["รุ่นโค้ดเมื่อเริ่ม", auto?.revision],
     ["จัดตำแหน่งกล้อง", auto && job.timings && `${job.timings.registered} จาก ${job.timings.sampled} ${sampling}`],
+    ["ความสอดคล้องเมื่อกลับมาถ่ายซ้ำ", revisits && `${percent(revisits.before)} → ${percent(revisits.after)} จาก ${revisits.pairs} คู่ภาพทดสอบ`],
+    ["ตำแหน่งที่กู้ได้", recovered && `เพิ่ม ${recovered.added} จังหวะ โดยใช้ภาพจริงระหว่างเฟรม ${recovered.support} คู่`],
+    ["ปรับค่าทั้งสองเลนส์", lensTracks && `ตรวจด้วยจุดที่กันไว้ ${lensTracks.toLocaleString("th-TH")} จุด`],
     ["มุมที่ระบบแจ้งว่าอาจมีคน", auto && `${auto.flagged} จาก ${auto.views} มุมที่ตรวจ`],
     ["ตรวจพรีวิว", auto?.film?.frames && `${auto.film.frames} เฟรม · แจ้งเตือน ${auto.film.flagged} · พบโครงร่างร่วม ${auto.film.confirmed}`],
     ["คุณภาพมุมทดสอบ", auto?.testViews && `${auto.psnr.toFixed(2)} dB PSNR · ${auto.ssim.toFixed(3)} SSIM (${auto.testViews} มุม)`],

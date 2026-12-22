@@ -452,6 +452,8 @@ def finish_run(folder, record):
         "sfm/calibrated-rig.json",
         "sfm/factory-rig.json",
         "sfm/lens-review.json",
+        "sfm/pair-selection.json",
+        "sfm/pose-support.json",
         "distant.json",
         "distant-tracks.json",
         "detail-seeds/summary.json",

@@ -65,6 +65,39 @@ class FeatureTests(unittest.TestCase):
                 db.execute("INSERT INTO descriptors VALUES(?,7,128,?)", (i, self.desc.tobytes()))
         return path, root, ["b.jpg", "a.jpg"]
 
+    def test_two_lenses_require_distinct_mask_files_in_the_rig_layout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, root, _ = self.stage(folder)
+            names = ["a/frame_00001.jpg", "b/frame_00001.jpg"]
+            with closing(sqlite3.connect(path)) as db, db:
+                db.executemany(
+                    "UPDATE images SET name=? WHERE image_id=?", zip(names, [2, 9], strict=True)
+                )
+            for lens in "ab":
+                (root / lens).mkdir()
+            cv2.imwrite(str(root / (names[0] + ".png")), self.mask)
+            cv2.imwrite(str(root / (names[1] + ".png")), np.zeros_like(self.mask))
+            with self.assertRaises(ValueError):
+                apply_masks(path, root, names)
+            with self.assertRaises(ValueError):
+                apply_masks(path, root, names[:1], rig=True)
+            result = apply_masks(path, root, names, canonical=True, rig=True)
+            self.assertEqual(result, dict(frames=2, detected=14, retained=3, excluded=11))
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(
+                    db.execute("SELECT rows FROM descriptors ORDER BY image_id").fetchall(),
+                    [(3,), (0,)],
+                )
+
+    def test_rig_refuses_unexpected_lens_or_traversal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, root, _ = self.stage(folder)
+            for name in ("c/frame_00001.jpg", "a/../frame_00001.jpg", "../a.jpg"):
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute("UPDATE images SET name=? WHERE image_id=2", (name,))
+                with self.assertRaises(ValueError):
+                    apply_masks(path, root, [name, "b.jpg"], rig=True)
+
     def test_all_frames_filtered_before_matching(self):
         with tempfile.TemporaryDirectory() as folder:
             path, root, photos = self.stage(folder)

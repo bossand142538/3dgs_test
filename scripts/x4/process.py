@@ -3,6 +3,7 @@
 import json
 import os
 import struct
+import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +47,112 @@ def process(source, work, mode, probe, status, frame_count=None, resolution=None
     return run_pipeline(source, work, mode, probe, status, frame_count, resolution, frame_rate)
 
 
+def decode_pairs(source, raw_dir, frame_filter, limit, run, *, hardware=None):
+    """Decode both streams with a single frame selector, including any pose-only samples."""
+    for lens in "ab":
+        (raw_dir / lens).mkdir(parents=True)
+    args = [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file",
+        "-format_whitelist",
+        "mov",
+        "-i",
+        source,
+    ]
+    for i, lens in enumerate("ab"):
+        args += [
+            "-map",
+            f"0:V:{i}",
+            "-vf",
+            frame_filter,
+            "-fps_mode",
+            "vfr",
+            *limit,
+            "-q:v",
+            "2",
+            "-threads",
+            "3",
+            *record_times(raw_dir / (lens + ".pts")),
+            raw_dir / lens / "%04d.jpg",
+        ]
+    if hardware is True or (hardware is None and sys.platform == "darwin"):
+        try:
+            run("extract.log", args[0], "-hwaccel", "videotoolbox", *args[1:])
+            return True
+        except subprocess.CalledProcessError:
+            if hardware is True:
+                raise
+            # Restart both streams together if hardware decoding fails partway.
+            for frame in raw_dir.glob("[ab]/[0-9]*.jpg"):
+                frame.unlink()
+            for clock in raw_dir.glob("[ab].pts"):
+                clock.unlink()
+            run("extract-software.log", *args)
+    else:
+        run("extract.log", *args)
+    return False
+
+
+def masked_rig_features(work, run, sampled):
+    """Extract in parallel with person detection. Only masked descriptors can reach the matcher."""
+    from scene_pipeline import mask_people
+    from masked_features import apply_masks
+
+    sfm = work / "sfm"
+    database = sfm / "features.db"
+    expected = [f"{lens}/frame_{i:05d}.jpg" for i in range(1, sampled + 1) for lens in "ab"]
+
+    def extract(target, log, *, with_masks):
+        masks = ["--ImageReader.mask_path", sfm / "masks"] if with_masks else []
+        run(
+            log,
+            Path(
+                os.environ.get(
+                    "SCENE_COLMAP_METAL",
+                    REPO / ".tools/colmap-metal-deps/build/src/colmap/exe/colmap",
+                )
+            ),
+            "feature_extractor",
+            "--database_path",
+            target,
+            "--image_path",
+            sfm / "images",
+            *masks,
+            "--ImageReader.single_camera_per_folder",
+            "1",
+            "--ImageReader.camera_model",
+            "OPENCV_FISHEYE",
+            "--FeatureExtraction.use_gpu",
+            "1",
+            "--FeatureExtraction.max_image_size",
+            "1600",
+            "--SiftExtraction.max_num_features",
+            "6000",
+        )
+
+    with TemporaryDirectory(dir=sfm, prefix="unscreened-") as tmp, ThreadPoolExecutor(1) as pool:
+        staged = Path(tmp) / "features.db"
+        result = pool.submit(extract, staged, "features.log", with_masks=False)
+        mask_people(work, run, rig=True)
+        if any(not (sfm / "masks" / (name + ".png")).is_file() for name in expected):
+            raise ValueError("Missing fisheye feature masks")
+        try:
+            result.result()
+            start = perf_counter()
+            summary = apply_masks(staged, sfm / "masks", expected, canonical=True, rig=True)
+            run.seconds["feature-filter"] = round(perf_counter() - start, 3)
+        except (subprocess.CalledProcessError, sqlite3.Error, ValueError) as exc:
+            print(f"Retrying with the native rig mask filter after {exc}", flush=True)
+            extract(database, "features-native.log", with_masks=True)
+        else:
+            staged.replace(database)
+            (work / "filtered-features.json").write_text(json.dumps(summary, indent=2) + "\n")
+
+
 def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
     streams = probe["streams"]
     verify_lenses(streams)
@@ -80,95 +187,51 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
 
     with TemporaryDirectory(dir=work, prefix="capture-") as temp:
         raw_dir = Path(temp)
-        for lens in "ab":
-            (raw_dir / lens).mkdir()
-        args = [
-            "ffmpeg",
-            "-nostdin",
-            "-v",
-            "error",
-            "-protocol_whitelist",
-            "file",
-            "-format_whitelist",
-            "mov",
-            "-i",
-            source,
-        ]
-        for i, lens in enumerate("ab"):
-            args += [
-                "-map",
-                f"0:V:{i}",
-                "-vf",
-                frame_filter,
-                "-fps_mode",
-                "vfr",
-                *limit,
-                "-q:v",
-                "2",
-                "-threads",
-                "3",
-                *record_times(raw_dir / (lens + ".pts")),
-                raw_dir / lens / "%04d.jpg",
-            ]
-        if sys.platform == "darwin" and not any(raw_dir.glob("[ab]/[0-9]*.jpg")):
-            try:
-                run("extract.log", args[0], "-hwaccel", "videotoolbox", *args[1:])
-            except subprocess.CalledProcessError:
-                (work / "logs/extract.log").replace(work / "logs/extract-videotoolbox.log")
-                # Restart both streams together if hardware decoding fails partway.
-                for frame in raw_dir.glob("[ab]/[0-9]*.jpg"):
-                    frame.unlink()
-                run("extract.log", *args)
-        else:
-            run("extract.log", *args)
+        hardware = decode_pairs(source, raw_dir, frame_filter, limit, run)
         sampled = select_captures(
-            work, raw_dir, verify_frames(raw_dir), fps, rate, sensor_side=streams[0]["width"]
+            work,
+            raw_dir,
+            verify_frames(raw_dir),
+            fps,
+            rate,
+            sensor_side=streams[0]["width"],
+            hardware=hardware,
         )
     verify_frames(work / "raw")
     script("prepare_sfm", work)
     script("set_rig", work, source)
-    from scene_pipeline import mask_people
-
-    mask_people(work, run, rig=True)
+    masked_rig_features(work, run, sampled)
     sfm = work / "sfm"
     # Fine modes validate physical lens parameters before making any
     # virtual views. Fast modes can overlap fixed factory maps with SfM.
     check_lenses = mode in {"detail", "ultra"} and sampled >= 15
+
     def project():
         script("project_views", "both", work, log="project-images.log")
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         projection = None if check_lenses else pool.submit(project)
-        run(
-            "features.log",
-            Path(os.environ.get("SCENE_COLMAP_METAL", REPO / ".tools/colmap-metal-deps/build/src/colmap/exe/colmap")),
-            "feature_extractor",
-            "--database_path",
-            sfm / "features.db",
-            "--image_path",
-            sfm / "images",
-            "--ImageReader.mask_path",
-            sfm / "masks",
-            "--ImageReader.single_camera_per_folder",
-            "1",
-            "--ImageReader.camera_model",
-            "OPENCV_FISHEYE",
-            "--FeatureExtraction.use_gpu",
-            "1",
-            "--FeatureExtraction.max_image_size",
-            "1600",
-            "--SiftExtraction.max_num_features",
-            "6000",
-        )
+        from x4.rig_pairs import optimize
+
+        start = perf_counter()
+        optimize(sfm)
+        run.seconds["rig-retrieval"] = round(perf_counter() - start, 3)
         run("mapping.log", "bash", CODE / "map_rig.sh", work)
         if projection is not None:
             projection.result()
     models = [
-        pycolmap.Reconstruction(d) for d in (sfm / "sparse").iterdir() if (d / "images.bin").exists()
+        pycolmap.Reconstruction(d)
+        for d in (sfm / "sparse").iterdir()
+        if (d / "images.bin").exists()
     ]
     if not models or max(m.num_reg_frames() for m in models) < 3:
         raise ValueError("หาตำแหน่งกล้องไม่พอสำหรับสร้างฉาก 360")
     raw = max(models, key=lambda m: m.num_reg_frames())
+    del models
+    if check_lenses and raw.num_reg_frames() < sampled:
+        from x4.rig_support import recover
+
+        raw = recover(source, work, raw, run)
     if check_lenses:
         from x4.refine_lenses import apply
 
@@ -177,7 +240,9 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
         run.seconds["refine-lenses"] = round(perf_counter() - start, 3)
         project()
     captures = sorted(
-        int(Path(im.name).stem.split("_")[-1]) for im in raw.images.values() if im.name.startswith("a/")
+        int(Path(im.name).stem.split("_")[-1])
+        for im in raw.images.values()
+        if im.name.startswith("a/")
     )
     (work / "captures.json").write_text(json.dumps(captures))
     script("project_views", "model", work, log="project-model.log")

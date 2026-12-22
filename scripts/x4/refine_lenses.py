@@ -53,6 +53,10 @@ def adjust(model, refine):
     options.refine_sensor_from_rig = True
     options.ceres.loss_function_type = pc.LossFunctionType.SOFT_L1
     options.ceres.loss_function_scale = 0.7
+    # Two synchronized sensors share a single pose in each X4 frame.
+    # Ceres selects its solver by image count, so use the rig frame budget.
+    if hasattr(options.ceres, "max_num_images_direct_sparse_cpu_solver"):
+        options.ceres.max_num_images_direct_sparse_cpu_solver = 2000
     options.ceres.solver_options.num_threads = 5
     options.ceres.solver_options.max_num_iterations = 35
     options.print_summary = False
