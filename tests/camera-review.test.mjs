@@ -48,3 +48,33 @@ test("only show an inspector for decoded exposure times", async t => {
   evidence["sampling.json"].sha256 = createHash("sha256").update(other).digest("hex");
   assert.equal(await hasCaptureClock(dir, evidence), false);
 });
+
+test("show near-view losses alongside accepted returns and never display a rejected candidate", async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "return-test-"));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const review = async loop => {
+    const data = Buffer.from(JSON.stringify(loop));
+    const evidence = { "loop-closure.json": { bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") } };
+    await writeFile(path.join(dir, "loop-closure.json"), data);
+    return cameraReview(dir, evidence);
+  };
+  const section = (far, near, count = 89) => ({
+    validation: { revisits: { pairs: 75, agreement: far }, local: { pairs: count, agreement: near } },
+  });
+  const accepted = {
+    accepted: true, selected: "resection", original: section(.25, .95), candidate: section(.87, .93),
+    resection: { anchors: 94, recheckedPairs: 172 },
+  };
+  assert.deepEqual(await review(accepted), {
+    revisits: { pairs: 75, before: .25, after: .87 },
+    local: { pairs: 89, before: .95, after: .93 },
+    resection: { anchors: 94, pairs: 172 },
+  });
+  for (const candidate of [section(.87, .99, 88), section(.87, null), section(.87, 1.4)]) {
+    assert.equal((await review({ ...accepted, candidate })).local, undefined);
+  }
+  assert.deepEqual(await review({ accepted: false, selected: "global/0", original: accepted.original, resectionAttempt: accepted.candidate }), {
+    unchanged: { pairs: 75, agreement: .25 },
+  });
+  assert.equal(await review({ accepted: "true", original: accepted.original, candidate: accepted.candidate }), undefined);
+});

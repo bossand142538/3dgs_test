@@ -199,7 +199,17 @@ def bounded_mapping(
     return True
 
 
-def global_mapper(binary, calibrated, frames, threads=8):
+def global_mapper(binary, calibrated, frames, threads=8, *, distant=False):
+    # This extra solver budget is reserved for the last, independently
+    # validated attempt. Small angular baselines can still constrain rotation.
+    geometry = ()
+    if distant:
+        from loop_resection import ANGLE
+
+        geometry = (
+            "--GlobalMapper.min_tri_angle_deg", ANGLE,
+            "--GlobalMapper.tri_min_angle", ANGLE,
+        )
     return (
         binary,
         "global_mapper",
@@ -214,7 +224,8 @@ def global_mapper(binary, calibrated, frames, threads=8):
         "--GlobalMapper.gp_use_gpu",
         "0",
         "--GlobalMapper.gp_max_num_iterations",
-        "38",
+        "85" if distant else "38",
+        *geometry,
         "--GlobalMapper.track_required_tracks_per_view",
         "1100",
         "--GlobalMapper.ba_ceres_use_gpu",
@@ -243,15 +254,22 @@ def review_registration(work, binary, names, sampled, run, chosen, candidates):
             folder = Path(temp)
             build_revisits(work, folder, binary, names, run, evidence)
             observations = None
-            for tag in ("revisit", "parallax"):
+            for tag in ("revisit", "parallax", "resection"):
                 if tag == "parallax":
                     start = perf_counter()
                     report = loops.balance_parallax(folder / "calibrated.db", baseline)
                     run.seconds["parallax-filter"] = round(perf_counter() - start, 3)
                     evidence["parallax"] = report
                     if not report["pairs"]:
-                        break
-                trial, stats = solve_revisits(work, folder, binary, names, run, evidence, tag)
+                        continue
+                if tag == "resection":
+                    if evidence["proposedPairs"] < 6 or not perspective_times(sampled):
+                        continue
+                    trial, stats = recover_revisits(
+                        work, folder, binary, names, run, evidence, baseline, sampled
+                    )
+                else:
+                    trial, stats = solve_revisits(work, folder, binary, names, run, evidence, tag)
                 if trial is None:
                     continue
                 candidate = pycolmap.Reconstruction(work / trial)
@@ -267,6 +285,11 @@ def review_registration(work, binary, names, sampled, run, chosen, candidates):
                     observations = validate_revisits(folder, binary, names, run, evidence)
                     evidence["original"]["validation"] = loops.consistency(baseline, observations)
                 proposed["validation"] = loops.consistency(candidate, observations)
+                if tag == "resection":
+                    from loop_resection import improves_revisits
+
+                    if not improves_revisits(evidence["original"], proposed):
+                        continue
                 if loops.prefer_revisit(evidence["original"], proposed):
                     # The training model and its database must have the same
                     # image IDs. Never promote the validation copy.
@@ -372,7 +395,7 @@ def solve_revisits(work, folder, binary, names, run, evidence, tag):
     calibrated = folder / "calibrated.db"
     destination = work / tag
     (destination / "global").mkdir(parents=True)
-    mapper = global_mapper(binary, calibrated, frames, threads=6)
+    mapper = global_mapper(binary, calibrated, frames, threads=6, distant=tag == "epipolar")
     initial = {}
     refined = bounded_mapping(
         destination,
@@ -395,6 +418,27 @@ def solve_revisits(work, folder, binary, names, run, evidence, tag):
     result = destination / "global/0"
     stats = model_info(pycolmap.Reconstruction(result), names)
     return (str(result.relative_to(work)), stats) if stats else (None, None)
+
+
+def recover_revisits(work, folder, binary, names, run, evidence, baseline, sample):
+    """Try a measured resection only after the two cheaper camera passes fail."""
+    from loop_resection import epipolar_graph, resect
+
+    report = evidence["resection"] = {}
+    graph = epipolar_graph(folder, baseline, binary, run, report)
+    if graph is None:
+        return None, None
+    trial, stats = solve_revisits(work, graph, binary, names, run, evidence, "epipolar")
+    if trial is None or stats["coverage"] < 0.80 or stats["reprojectionPixels"] > 1.4:
+        return None, None
+    report["anchors"] = stats["registered"]
+    result = resect(
+        work, folder, work / trial, len(names), perspective_times(sample), binary, run, report
+    )
+    if result is None:
+        return None, None
+    measured = model_info(pycolmap.Reconstruction(result), names)
+    return (result.name, measured) if measured else (None, None)
 
 
 def validate_revisits(folder, binary, names, run, evidence):

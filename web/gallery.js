@@ -135,7 +135,7 @@ function renderDetails() {
   el("scene-name").textContent = job.name;
   const sampling = /\.insv$/i.test(job.name) ? "จังหวะ" : "เฟรม";
   const auto = job.automatic;
-  const { revisits, recovered, lensTracks } = auto?.cameraReview || {};
+  const { revisits, local, resection, unchanged, recovered, lensTracks } = auto?.cameraReview || {};
   const percent = value => (100 * value).toFixed(1) + "%";
   const entries = [
     ["สถานะ", labels[job.stage] || job.stage],
@@ -155,6 +155,9 @@ function renderDetails() {
     ["รุ่นโค้ดเมื่อเริ่ม", auto?.revision],
     ["จัดตำแหน่งกล้อง", auto && job.timings && `${job.timings.registered} จาก ${job.timings.sampled} ${sampling}`],
     ["ความสอดคล้องเมื่อกลับมาถ่ายซ้ำ", revisits && `${percent(revisits.before)} → ${percent(revisits.after)} จาก ${revisits.pairs} คู่ภาพทดสอบ`],
+    ["ความสอดคล้องของภาพใกล้กัน", local && `${percent(local.before)} → ${percent(local.after)} จาก ${local.pairs} คู่ภาพทดสอบ`],
+    ["ตรวจตำแหน่งกล้องซ้ำ", resection && `ทวน ${resection.pairs} คู่ภาพ ใช้ตำแหน่งกล้องที่วัดได้ ${resection.anchors} ตำแหน่งเป็นจุดอ้างอิง`],
+    ["เมื่อกลับมาถ่ายซ้ำ", unchanged && `${percent(unchanged.agreement)} จาก ${unchanged.pairs} คู่ภาพทดสอบ · คงเส้นทางเดิม`],
     ["ตำแหน่งที่กู้ได้", recovered && `เพิ่ม ${recovered.added} จังหวะ โดยใช้ภาพจริงระหว่างเฟรม ${recovered.support} คู่`],
     ["ปรับค่าทั้งสองเลนส์", lensTracks && `ตรวจด้วยจุดที่กันไว้ ${lensTracks.toLocaleString("th-TH")} จุด`],
     ["มุมที่ระบบแจ้งว่าอาจมีคน", auto && `${auto.flagged} จาก ${auto.views} มุมที่ตรวจ`],

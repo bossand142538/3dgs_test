@@ -134,7 +134,22 @@ def quality_report(work, record, meta):
             f"- ตรวจการกลับมาเห็นบริเวณเดิมจากภาพต่างเวลา ระบบเลือก{decision} "
             "[หลักฐานการเลือกเส้นทาง](loop-closure.json)"
         )
-        if "validation" in review.get("candidate", {}):
+        if review["accepted"] and review.get("selected") == "resection":
+            measured = review["resection"]
+            prep.append(
+                f"  - ตรวจเรขาคณิตซ้ำ {measured['recheckedPairs']:,} คู่ภาพ "
+                f"ใช้กล้องที่ระบุได้ {measured['anchors']:,} ตำแหน่งเป็นจุดอ้างอิง "
+                f"และปรับกล้องที่อาศัยจุดไกล {len(measured['distantRefit']):,} ตำแหน่ง "
+                "โดยทวนกับพิกัดภาพจริงหลังปรับ"
+            )
+        if not review["accepted"] and "validation" in review["original"]:
+            unchanged = review["original"]["validation"]["revisits"]
+            if unchanged["pairs"]:
+                prep.append(
+                    f"  - เส้นทางที่เก็บไว้มีจุดสอดคล้องกันเฉลี่ย {unchanged['agreement']:.1%} "
+                    f"จากภาพห่างกัน {unchanged['pairs']:,} คู่ที่กันไว้ตรวจ"
+                )
+        if review["accepted"] and "validation" in review.get("candidate", {}):
             for key, label in (("local", "ภาพใกล้กัน"), ("revisits", "ภาพห่างกัน")):
                 old = review["original"]["validation"][key]
                 new = review["candidate"]["validation"][key]

@@ -20,9 +20,23 @@ export async function cameraReview(root, evidence) {
   const result = {};
   const from = loop?.original?.validation?.revisits;
   const to = loop?.candidate?.validation?.revisits;
-  if (loop?.accepted && positive(from?.pairs) && from.pairs === to?.pairs &&
+  if (loop?.accepted === true && positive(from?.pairs) && from.pairs === to?.pairs &&
       fraction(from.agreement) && fraction(to.agreement)) {
     result.revisits = { pairs: from.pairs, before: from.agreement, after: to.agreement };
+    const early = loop.original.validation.local;
+    const late = loop.candidate.validation.local;
+    if (positive(early?.pairs) && early.pairs === late?.pairs &&
+        fraction(early.agreement) && fraction(late.agreement)) {
+      result.local = { pairs: early.pairs, before: early.agreement, after: late.agreement };
+    }
+    if (loop.selected === "resection" && positive(loop.resection?.anchors) &&
+        positive(loop.resection.recheckedPairs)) {
+      result.resection = { anchors: loop.resection.anchors, pairs: loop.resection.recheckedPairs };
+    }
+  } else if (loop?.accepted === false && loop.selected && !loop.candidate &&
+             positive(from?.pairs) && from.pairs >= 6 && fraction(from.agreement)) {
+    // Expose weak returns as measured. A rejected alternative isn't a result.
+    result.unchanged = { pairs: from.pairs, agreement: from.agreement };
   }
   const initial = support?.before?.captures;
   const final = support?.after?.captures;
