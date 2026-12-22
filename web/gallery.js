@@ -135,7 +135,7 @@ function renderDetails() {
   el("scene-name").textContent = job.name;
   const sampling = /\.insv$/i.test(job.name) ? "จังหวะ" : "เฟรม";
   const auto = job.automatic;
-  const { revisits, local, resection, unchanged, recovered, lensTracks } = auto?.cameraReview || {};
+  const { revisits, local, resection, unchanged, recovered, lensTracks, motionSampling } = auto?.cameraReview || {};
   const percent = value => (100 * value).toFixed(1) + "%";
   const entries = [
     ["สถานะ", labels[job.stage] || job.stage],
@@ -143,7 +143,8 @@ function renderDetails() {
     ["สร้างเมื่อ", new Date(job.created).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })],
     ["ขนาดวิดีโอ", sizeText(job.size)],
     ["คุณภาพ", { preview: "พรีวิว", surface: "ปรับผิว", detail: "ละเอียด", ultra: "ความละเอียดสูง" }[job.mode]],
-    ["ความถี่ที่ขอ", job.frameRate && `${job.frameRate} ${sampling}/วินาที`],
+    [job.adaptiveSampling ? "ความถี่เริ่มต้น" : "ความถี่ที่ขอ", job.frameRate && `${job.frameRate} ${sampling}/วินาที`],
+    ["เพิ่มภาพช่วงเคลื่อนเร็ว", motionSampling && `${motionSampling.initial} → ${motionSampling.selected} เฟรม จากการอ่านที่ ${motionSampling.rate} เฟรม/วินาที`],
     ["จำนวนภาพ", job.frameCount && `${job.frameCount} ${sampling}`],
     [/\.insv$/i.test(job.name) ? "ความละเอียดต่อมุม" : "ด้านยาวที่ขอ", job.resolution && `${job.resolution} px`],
     ["เทรนจริง", auto?.grid && `${auto.grid.join(" × ")} px${/\.insv$/i.test(job.name) ? " ต่อมุม" : ""}`],

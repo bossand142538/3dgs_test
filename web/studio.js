@@ -1,5 +1,5 @@
 import { estimateInputs, movieDuration } from "./clip-estimate.js";
-import { presets, scenePreset } from "./quality-modes.js";
+import { presets, scenePreset, samplingBounds } from "./quality-modes.js";
 import { showNewJob, sizeText } from "./gallery.js";
 
 const el = id => document.getElementById(id);
@@ -7,11 +7,12 @@ const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const create = el("create");
 let sourceType = "normal";
 let file, objectURL, uploading = false;
-let capacity, movieSeconds;
+let capacity, movieSeconds, manualRate = false;
 function applyMode() {
   const config = presets[sourceType];
   const { rate, resolution, resolutions, help } = scenePreset(sourceType, mode());
   el("mode-help").textContent = help;
+  manualRate = false;
   el("frame-rate").value = rate;
   el("frame-rate").setCustomValidity("");
   el("resolution").replaceChildren(...resolutions.map(px => new Option(`${px} px`, px)));
@@ -154,7 +155,10 @@ function sendVideo(selected) {
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.setRequestHeader("X-Video-Name", encodeURIComponent(selected.name));
     xhr.setRequestHeader("X-Scene-Mode", mode());
-    xhr.setRequestHeader("X-Frame-Rate", el("frame-rate").valueAsNumber);
+    const rate = el("frame-rate").valueAsNumber;
+    if (!samplingBounds(sourceType, mode(), rate, manualRate, movieSeconds).auto) {
+      xhr.setRequestHeader("X-Frame-Rate", rate);
+    }
     xhr.setRequestHeader("X-Resolution", el("resolution").value);
     xhr.upload.onprogress = e => {
       if (e.lengthComputable) el("upload-progress").value = Math.round(e.loaded * 100 / e.total);
@@ -194,9 +198,13 @@ function updateRateHint() {
   const unit = sourceType === "normal" ? "เฟรม" : "จังหวะ";
   const seconds = movieSeconds;
   const hasDuration = Number.isFinite(seconds) && seconds > 0;
-  const count = Math.ceil(rate * (hasDuration ? seconds : 60));
+  const { auto, count, maximum } = samplingBounds(sourceType, mode(), rate, manualRate, seconds);
   const limit = presets[sourceType].modes[mode()].limit;
-  updateStorage(hasDuration ? Math.min(limit ?? count, count) : undefined);
+  updateStorage(hasDuration ? maximum : undefined);
+  if (auto) {
+    el("frame-help").textContent = `เริ่มที่ ${rate} เฟรมต่อวินาที ถ้าเคลื่อนที่เร็วระบบอาจเพิ่มเป็น 8 และคัดสูงสุด ${maximum.toLocaleString("th-TH")} เฟรม กรอกค่าเองเพื่อใช้ความถี่คงที่`;
+    return;
+  }
   if (limit && Number.isFinite(count) && count > 0) {
     const selected = hasDuration ? Math.min(limit, count) : limit;
     el("frame-help").textContent = `คัดภาพตลอดคลิป สูงสุด ${selected.toLocaleString("th-TH")} เฟรม`;
@@ -207,6 +215,7 @@ function updateRateHint() {
     : presets[sourceType].countHelp;
 }
 el("frame-rate").oninput = event => {
+  manualRate = true;
   event.target.setCustomValidity("");
   updateRateHint();
 };

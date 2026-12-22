@@ -25,3 +25,15 @@ test("invalid source or mode cannot create an unsupported worker job", () => {
     assert.equal(scenePreset("x4",token),null);
   }
 });
+
+test("automatic motion sampling budgets include a second read but explicit rates stay fixed", async () => {
+  const { samplingBounds } = await import("../web/quality-modes.js");
+  assert.deepEqual(samplingBounds("normal", "preview", 4, false, 101.65), { auto: true, count: 407, maximum: 448 });
+  assert.deepEqual(samplingBounds("normal", "preview", 4, true, 101.65), { auto: false, count: 407, maximum: 176 });
+  assert.deepEqual(samplingBounds("normal", "surface", 5, false, 25.3), { auto: true, count: 127, maximum: 203 });
+  assert.equal(samplingBounds("normal", "surface", 6, false, 100).maximum, 300);
+  assert.equal(samplingBounds("normal", "detail", 8, false, 81).auto, false);
+  assert.equal(samplingBounds("normal", "ultra", 8, false, 81).auto, false);
+  assert.deepEqual(samplingBounds("x4", "preview", 1, false, 243), { auto: false, count: 243, maximum: 243 });
+  assert.equal(samplingBounds("normal", "preview", 4, false, undefined).maximum, 448);
+});

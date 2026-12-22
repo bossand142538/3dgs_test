@@ -14,10 +14,18 @@ export async function hasCaptureClock(root, evidence) {
 // Only display measurements recorded when the automatic scene was published.
 // An old job with no pose test is still viewable with its original details.
 export async function cameraReview(root, evidence) {
-  const [loop, support, lens] = await Promise.all([
+  const [loop, support, lens, sample] = await Promise.all([
     recorded(root, evidence, "loop-closure.json"), recorded(root, evidence, "sfm/pose-support.json"), recorded(root, evidence, "sfm/lens-review.json"),
+    recorded(root, evidence, "sampling.json"),
   ]);
   const result = {};
+  const motion = sample?.motionSampling;
+  if (sample?.clock === "decoded" && positive(motion?.initialSelected) &&
+      positive(sample.selected) && sample.selected > motion.initialSelected &&
+      Number.isFinite(motion.rate) && motion.rate > 0 && motion.rate <= 8 &&
+      fraction(motion.spacing) && motion.spacing < motion.initialSpacing) {
+    result.motionSampling = { initial: motion.initialSelected, selected: sample.selected, rate: motion.rate };
+  }
   const from = loop?.original?.validation?.revisits;
   const to = loop?.candidate?.validation?.revisits;
   if (loop?.accepted === true && positive(from?.pairs) && from.pairs === to?.pairs &&

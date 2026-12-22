@@ -78,3 +78,19 @@ test("show near-view losses alongside accepted returns and never display a rejec
   });
   assert.equal(await review({ accepted: "true", original: accepted.original, candidate: accepted.candidate }), undefined);
 });
+
+test("a denser capture is shown only with intact evidence of improved image spacing", async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "sampling-test-"));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  async function proof(motionSampling) {
+    const data = Buffer.from(JSON.stringify({ clock: "decoded", selected: 240, motionSampling }));
+    await writeFile(path.join(dir, "sampling.json"), data);
+    return { "sampling.json": { bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") } };
+  }
+  const motion = { initialSelected: 173, rate: 8, initialSpacing: .1, spacing: .05 };
+  const evidence = await proof(motion);
+  assert.deepEqual(await cameraReview(dir, evidence), { motionSampling: { initial: 173, selected: 240, rate: 8 } });
+  assert.equal(await cameraReview(dir, await proof({ ...motion, spacing: .2 })), undefined);
+  assert.equal(await cameraReview(dir, await proof({ ...motion, initialSelected: 300 })), undefined);
+  assert.equal(await cameraReview(dir, evidence), undefined);
+});

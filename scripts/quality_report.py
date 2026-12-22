@@ -127,6 +127,13 @@ def quality_report(work, record, meta):
             )
         else:
             prep.append("- ผลการหาตำแหน่งด้วยภาพเสริมยังไม่ผ่านการตรวจ ระบบเก็บเส้นทางจากรอบแรก")
+    if motion := sampling.get("motionSampling"):
+        prep.append(
+            f"- เมื่อพบการเคลื่อนที่มาก ระบบเพิ่มภาพจาก {motion['initialSelected']:,} "
+            f"เป็น {sampling['selected']:,} เฟรม โดยอ่านต้นฉบับที่ {motion['rate']:g} เฟรมต่อวินาที "
+            f"การเคลื่อนที่สะสมระหว่างภาพที่เปอร์เซ็นไทล์ 90 ลดจาก {motion['initialSpacing']:.1%} "
+            f"เป็น {motion['spacing']:.1%} ของความกว้างภาพ [หลักฐานการคัดเฟรม](sampling.json)"
+        )
     if (work / "loop-closure.json").is_file():
         review = read("loop-closure.json")
         decision = "ใช้รอบตรวจซ้ำ" if review["accepted"] else "คงรอบแรก"

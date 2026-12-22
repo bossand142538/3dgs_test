@@ -106,7 +106,7 @@ def physical_exposures(work, source, temporary):
     ]
     if not rig:
         mode = json.loads((work / "timings.json").read_text())["mode"]
-        edge = 1920 if mode in ("detail", "ultra") else 1600
+        edge = 1920 if mode in ("detail", "ultra") or "motionSampling" in sample else 1600
         selection += f",scale='min({edge},iw)':'min({edge},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
     streams = ("a", "b") if rig else ("perspective",)
     for i, label in enumerate(streams):

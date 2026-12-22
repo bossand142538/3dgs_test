@@ -234,6 +234,7 @@ async function upload(req, res) {
     }
   } else if (settings.frameCount === undefined) {
     settings.frameRate = selected.rate;
+    if (selected.adaptive) settings.adaptiveSampling = true;
   }
   try { await access(python); } catch { throw problem(503, "ยังไม่ได้ตั้งค่า MLX บนเครื่องนี้ ดูขั้นตอน setup_mlx ใน README"); }
   const id = randomUUID();

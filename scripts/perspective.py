@@ -14,7 +14,6 @@ from time import perf_counter
 import numpy as np
 import pycolmap
 from pose_support import MIN_LANDMARKS, extend_poses, perspective_times, supported_candidate
-from video_sampling import rate_sampling_plan, sampling_plan
 
 CODE = Path(__file__).resolve().parent
 REPO = CODE.parent
@@ -474,35 +473,13 @@ def undistort(binary, frames, registered, output, edge):
 
 
 def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
-    stream, duration = probe["streams"][0], float(probe["format"]["duration"])
-    if frame_count is not None:
-        selection, maximum, fps = sampling_plan(stream, duration, frame_count)
-        budget = maximum
-    else:
-        rate = frame_rate or {"preview": 4, "surface": 5, "detail": 8}[mode]
-        selection, fps = rate_sampling_plan(stream, rate)
-        maximum = 0
-        budget = {"preview": 176, "surface": 300, "detail": 448}[mode]
+    from perspective_sampling import capture
+
     for path in ("logs", "colmap", "sparse", "global"):
         (work / path).mkdir(parents=True, exist_ok=True)
-    edge = 1920 if mode == "detail" else 1600
-    run(
-        "extract.log",
-        sys.executable,
-        "-u",
-        CODE / "auto_frames.py",
-        source,
-        work,
-        "--selection",
-        selection,
-        "--limit",
-        str(maximum),
-        "--edge",
-        str(edge),
-        "--max-frames",
-        str(budget),
-    )
-    sampled = json.loads((work / "sampling.json").read_text())
+    sampled, fps = capture(source, work, mode, probe, run, frame_count, frame_rate)
+    detailed = mode == "detail" or "motionSampling" in sampled
+    edge = 1920 if detailed else 1600
     names = sorted(p.name for p in (work / "frames").glob("frame_*.jpg"))
     timeline = perspective_times(sampled)
     from scene_pipeline import mask_people
@@ -718,7 +695,12 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
     if not candidates:
         raise ValueError("หาตำแหน่งกล้องที่ต่อเนื่องไม่ได้ กรุณาใช้วิดีโอที่เดินถ่ายให้เห็นวัตถุเดิมจากหลายมุม")
     chosen = max(candidates, key=lambda name: rank(candidates[name]))
-    if mode != "preview" and modern and use_metal and len(names) >= 48:
+    if (
+        modern
+        and use_metal
+        and len(names) >= 48
+        and (mode != "preview" or detailed or not reliable(candidates[chosen]))
+    ):
         chosen = review_registration(work, binary, names, sampled, run, chosen, candidates)
     summary = dict(
         backend="metal" if use_metal else "cpu",

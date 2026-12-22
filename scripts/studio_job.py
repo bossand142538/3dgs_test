@@ -73,7 +73,7 @@ def run(folder):
                     job.get("mode", "detail"),
                     probe,
                     status,
-                    frame_rate=job.get("frameRate"),
+                    frame_rate=None if job.get("adaptiveSampling") else job.get("frameRate"),
                     frame_count=job.get("frameCount"),
                     resolution=job.get("resolution"),
                 )
