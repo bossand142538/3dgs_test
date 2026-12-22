@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from x4.train_x4 import TargetImages, image_rgba
+from x4.train_x4 import TargetImages, image_rgb, image_rgba, read_mask
 from x4.active_region import training_batch
 from scanner_points_training_utils import FrameBatchSampler
 from x4.training_runtime import MetalAdam, MetalStrategy
@@ -23,6 +23,47 @@ from scanner_points_training_utils import (
 
 
 class X4TrainingRuntimeTest(unittest.TestCase):
+    def test_native_and_resized_targets_match_reference_decoding(self):
+        rng = np.random.default_rng(417)
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            # The sensor grid and the calibration mask can have different dimensions.
+            levels = np.array([[0, 127, 128], [129, 255, 3]], dtype=np.uint8)
+            for format_, planes in (("jpg", 3), ("png", 4), ("png", 1)):
+                color = rng.integers(0, 256, (9, 15, planes), dtype=np.uint8)
+                photo = root / f"ภาพ-{planes}.{format_}"
+                mask = root / (photo.name + ".png")
+                Image.fromarray(color.squeeze()).save(photo)
+                matte = Image.fromarray(levels)
+                (matte if planes != 1 else matte.convert("RGB")).save(mask)
+                camera = SimpleNamespace(image_name=photo.name, image_path=photo)
+                files = (photo.read_bytes(), mask.read_bytes())
+                for size in ((15, 9), (3, 2), (23, 11), (7, 5)):
+                    with self.subTest(format=format_, channels=planes, size=size):
+                        with Image.open(photo) as p, Image.open(mask) as m:
+                            rgb = np.asarray(
+                                p.convert("RGB").resize(size, Image.Resampling.LANCZOS)
+                            )
+                            gray = np.asarray(m.convert("L").resize(size, Image.Resampling.NEAREST))
+                        expected = np.dstack((rgb, (gray >= 128).astype(np.uint8) * 255))
+                        result = image_rgba(camera, *size, root)
+                        np.testing.assert_array_equal(result, expected)
+                        np.testing.assert_array_equal(image_rgb(photo, *size), rgb)
+                        np.testing.assert_array_equal(read_mask(mask, *size), gray >= 128)
+                        self.assertEqual(result.dtype, np.uint8)
+                        self.assertTrue(result.flags.c_contiguous and result.flags.writeable)
+                self.assertEqual((photo.read_bytes(), mask.read_bytes()), files)
+
+    def test_excluded_target_is_rejected_even_at_native_size(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            photo = root / "view.jpg"
+            Image.new("RGB", (17, 9), "white").save(photo)
+            Image.new("L", (17, 9), 127).save(root / (photo.name + ".png"))
+            camera = SimpleNamespace(image_name=photo.name, image_path=photo)
+            with self.assertRaisesRegex(ValueError, "No valid training pixels"):
+                image_rgba(camera, 17, 9, root)
+
     def test_streaming_preserves_shuffled_steps_and_full_evaluation(self):
         rng = np.random.default_rng(9172)
         with TemporaryDirectory() as folder:

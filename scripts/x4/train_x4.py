@@ -100,27 +100,42 @@ def with_observations(cameras, folder, size):
     return result
 
 
+def _scaled(image, size, mode, method):
+    # Pillow copies pixels even for convert("RGB") on an RGB image and
+    # resize() at the original size. The detailed targets are already sized.
+    if image.mode != mode:
+        image = image.convert(mode)
+    if image.size != size:
+        image = image.resize(size, method)
+    return image
+
+
 def image_rgb(path, width, height):
     with Image.open(path) as photo:
-        return np.asarray(photo.convert("RGB").resize((width, height), Image.Resampling.LANCZOS))
+        return np.asarray(_scaled(photo, (width, height), "RGB", Image.Resampling.LANCZOS))
 
 
 def read_mask(path, width, height):
     with Image.open(path) as mask:
-        return (
-            np.asarray(mask.convert("L").resize((width, height), Image.Resampling.NEAREST)) >= 128
-        )
+        return np.asarray(_scaled(mask, (width, height), "L", Image.Resampling.NEAREST)) >= 128
+
+
+_MASK_ALPHA = [0] * 128 + [255] * 128
 
 
 def image_rgba(camera, width, height, mask_dir):
-    rgba = np.empty((height, width, 4), dtype=np.uint8)
-    rgba[..., :3] = image_rgb(camera.image_path, width, height)
+    size = width, height
     path = mask_dir / (camera.image_name + ".png")
-    valid = read_mask(path, width, height)
-    if not valid.any():
+    with Image.open(path) as mask:
+        alpha = _scaled(mask, size, "L", Image.Resampling.NEAREST).point(_MASK_ALPHA)
+    if alpha.getbbox() is None:
         raise ValueError(f"No valid training pixels in {path}")
-    rgba[..., 3] = valid * 255
-    return rgba
+    with Image.open(camera.image_path) as photo:
+        # Assemble the fourth channel in Pillow. This avoids a strided copy
+        # of every RGB pixel and a separate temporary byte mask in NumPy.
+        rgb = _scaled(photo, size, "RGB", Image.Resampling.LANCZOS)
+        rgb.putalpha(alpha)
+        return np.array(rgb)
 
 
 def masked_loss(pred, target, ssim_lambda, window):
