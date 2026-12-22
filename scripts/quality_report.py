@@ -72,22 +72,53 @@ def quality_report(work, record, meta):
             raise ValueError("Inconsistent holdout times in the repair and depth evaluations")
         scored = dict(test, baseline=repair["baseline"])
         after_repair = test["baseline"]
-        header = "| ตัวชี้วัด | หลังเทรน | หลังซ่อมส่วนบัง | รุ่นที่ส่งออก |\n|---|---:|---:|---:|"
+        header = "| ตัวชี้วัด | หลังเทรน | หลังกรองคน | รุ่นที่ส่งออก |\n|---|---:|---:|---:|"
     comparison = read(selection["metrics"] + "/metrics.json")
     audit = read("render-audit.json")
     sampling = read("sampling.json")
     initial = read("colmap-stereo/initialization.json")
     seed_report = "detail-seeds/summary.json"
     detail = read(seed_report) if (work / seed_report).is_file() else {}
-    detail_seeds = detail.get("added", 0)
+    sky = detail.get("sky", {})
+    distant = detail.get("farField", {})
+    detail_seeds = detail.get("added", 0) - sum(entry.get("added", 0) for entry in (sky, distant))
     filter_report = "filtered-features.json"
     prep = []
+    if inputs := record.get("trainingInputs"):
+        prep.append(
+            f"- ตรวจภาพที่ลงทะเบียน {inputs['photos']:,} ภาพ พร้อมหน้ากาก กล้อง และความลึก "
+            f"รวม {inputs['files']:,} ไฟล์ ตรงกับ [รายการก่อนเริ่มเทรน](training-inputs.json)"
+        )
     if (work / filter_report).is_file():
         sift = read(filter_report)
         prep.append(
-            f"- สกัดจุดเด่นพร้อมกับการตรวจคน ตัดจุดตามหน้ากาก {sift['excluded']:,} จุด "
+            f"- รอบแรกสกัดจุดเด่นพร้อมกับการตรวจคน ตัดจุดตามหน้ากาก {sift['excluded']:,} จุด "
             f"เหลือ {sift['retained']:,} จุดก่อนจับคู่ภาพ"
         )
+    if (work / "silhouette-review.json").is_file():
+        review = read("silhouette-review.json")
+        prep.append(
+            f"- ทวนหน้ากากขนาดใหญ่ {review['candidates']:,} ภาพ "
+            f"เปิดใช้พิกเซลต้นฉบับคืนบางส่วนใน {review['releasedViews']:,} ภาพ "
+            "[หลักฐานการทวนหน้ากาก](silhouette-review.json)"
+        )
+    if (work / "loop-closure.json").is_file():
+        review = read("loop-closure.json")
+        decision = "ใช้รอบตรวจซ้ำ" if review["accepted"] else "คงรอบแรก"
+        prep.append(
+            f"- ตรวจการกลับมาเห็นบริเวณเดิมจากภาพต่างเวลา ระบบเลือก{decision} "
+            "[หลักฐานการเลือกเส้นทาง](loop-closure.json)"
+        )
+        if "validation" in review.get("candidate", {}):
+            for key, label in (("local", "ภาพใกล้กัน"), ("revisits", "ภาพห่างกัน")):
+                old = review["original"]["validation"][key]
+                new = review["candidate"]["validation"][key]
+                if new["pairs"]:
+                    prep.append(
+                        f"  - {label} {new['pairs']:,} คู่ที่กันไว้ตรวจการจับคู่ "
+                        f"สัดส่วนจุดที่สอดคล้องกับตำแหน่งกล้องเฉลี่ยต่อคู่ "
+                        f"รอบแรก {old['agreement']:.1%} รอบตรวจซ้ำ {new['agreement']:.1%}"
+                    )
     if (work / "detail/split.json").exists():
         split = read("detail/split.json")
         if "stereoTrainingViews" in split:
@@ -95,8 +126,68 @@ def quality_report(work, record, meta):
                 f"- ในช่วงเก็บรายละเอียด ใช้ความลึกจากภาพฝึก {split['stereoTrainingViews']:,} มุม "
                 "โดยกันจังหวะตัดสินใจและรายงานออก"
             )
-    prepared = "".join(row + "\n" for row in prep)
     plan = read("schedule.json")
+    if (work / "registration.json").is_file():
+        registration = read("registration.json")
+        chosen_path = registration["selected"]
+        minimum = registration["candidates"][chosen_path].get("minimumLandmarks")
+        if minimum is not None:
+            prep.append(
+                f"- ทุกตำแหน่งกล้องที่ใช้มีจุดสามมิติรองรับอย่างน้อย {minimum:,} จุด "
+                "[ผลตรวจตำแหน่ง](registration.json)"
+            )
+        recovery = registration.get("relocalization")
+        if recovery and chosen_path.endswith("relocalized"):
+            evidence = recovery["evidence"]
+            prep.append(
+                f"- พบ {len(evidence['removedLowSupport']):,} เฟรมที่มีจุดรองรับน้อยในรอบแรก "
+                f"จึงตรวจคู่ภาพซ้ำ {recovery['pairs']:,} คู่และคำนวณตำแหน่งกล้องใหม่จากจุดที่จับคู่ได้"
+            )
+    if (work / "sfm/lens-review.json").is_file():
+        lens = read("sfm/lens-review.json")
+        if lens["applied"]:
+            rows = [
+                f"เลนส์ {name.upper()} {lens['before'][name]['median']:.3f} → "
+                f"{lens['after'][name]['median']:.3f} px"
+                for name in ("a", "b")
+            ]
+            prep.append(
+                f"- ตรวจค่าความโค้งของเลนส์กับจุด {lens['reservedTracks']:,} จุดที่กันไว้ "
+                "ค่าคลาดเคลื่อนมัธยฐานของการฉายกลับบนภาพ 1,600 px "
+                + " และ ".join(rows)
+                + " [ผลการสอบเทียบ](sfm/lens-review.json)"
+            )
+        else:
+            prep.append("- คงค่าจากโรงงาน [ผลตรวจค่าความโค้งของเลนส์](sfm/lens-review.json)")
+    if plan.get("original_views"):
+        native = read("observations/summary.json")
+        sensors = " และ ".join(
+            " × ".join(map(str, stream["sensor"])) for stream in native["streams"]
+        )
+        prep.append(
+            f"- อ่านต้นฉบับขนาด {sensors} px อีกครั้ง ยืนยันเลขเฟรมและเวลาถ่ายก่อนสร้างภาพ "
+            f"{native['width']} × {native['height']} px จำนวน {native['views']:,} ภาพ "
+            "ตรวจไฟล์กับ [รายการภาพและค่าแฮช](observations/manifest.json)"
+        )
+    elif plan.get("detail_budget"):
+        prep.append("- ข้อมูลเวลาเฟรมไม่ครบ จึงใช้ภาพที่ปรับเทียบได้ตามความละเอียดเดิม")
+    if sky.get("added"):
+        prep.append(
+            f"- แยกจุดท้องฟ้าที่อยู่ใกล้กับชั้นท้องฟ้าเดิมรวม {sky['removed']:,} จุด "
+            f"ใช้สีและทิศทางจากภาพฝึก {sky['trainingViews']} มุม "
+            f"เป็นจุดตั้งต้นฉากไกล {sky['added']:,} จุด ระยะของท้องฟ้าเป็นค่าประมาณ"
+        )
+        if clear := sky.get("clearRays"):
+            prep.append(
+                f"- ใช้ทิศที่เห็นท้องฟ้าซ้ำจากภาพฝึก {clear['views']:,} มุม เพื่อลดจุดบังใกล้กล้อง "
+                "เว้นตำแหน่งที่มีความลึกอ้างอิง"
+            )
+    if distant.get("added"):
+        prep.append(
+            f"- ใช้ภาพฝึก {distant['views']} มุมจับคู่ฉากไกลได้ {distant['tracks']:,} ตำแหน่ง "
+            f"ได้จุดตั้งต้น {distant['added']:,} จุด แต่ละจุดมีสีสอดคล้องกันอย่างน้อย {distant['minSupport']} จังหวะ "
+            "ระยะของวัตถุไกลที่มีการเลื่อนน้อยเป็นค่าประมาณ"
+        )
     model = meta["models"][0]
     auto = meta["automatic"]
     duration = meta["video"]["duration"]
@@ -110,7 +201,7 @@ def quality_report(work, record, meta):
     chosen = {
         "cleanup": "ปรับความลึกเต็มขั้น",
         "balanced": "ปรับความลึกตามระดับที่ผ่านเกณฑ์",
-        "repaired": "คงการลบคนและซ่อมพื้นที่ถูกบังโดยข้ามการปรับความลึกเพิ่มเติม",
+        "repaired": "คงการลบคนและข้ามการปรับความลึกเพิ่มเติม",
     }[tag]
     detected = sum(flagged(r["source"]) for r in audit["observations"])
     coverage = comparison.get("depth_coverage_all_withheld_percent")
@@ -134,8 +225,49 @@ def quality_report(work, record, meta):
             "too_far_or_missing_percent",
         )
     )
-    backing = auto.get("estimatedBackgroundSeeds", 0)
-    predicted = auto["estimatedFloorSeeds"] + auto["estimatedSurfaceSeeds"] + backing
+    if edges := initial.get("observedEdges"):
+        proof = record["measuredEdges"]
+        prep.append(
+            f"- ตรวจขอบคนจากภาพฝึก {edges['observations']:,} ภาพ เก็บพิกเซลจริงที่กรอบเดิมบังไว้ "
+            f"{edges['releasedPixels']:,} พิกเซลจาก {edges['releasedViews']:,} มุม รวมมุมที่ซ้อนกัน"
+        )
+        if proof["tracks"]:
+            prep.append(
+                f"- ตรวจจุดสามมิติรอบขอบคน {proof['tracks']:,} จุดจากอย่างน้อย 3 จังหวะต่อจุด "
+                f"ตรวจสีต้นทางและการฉายกลับ {proof['checkedObservations']:,} ตำแหน่ง "
+                f"คลาดเคลื่อนสูงสุด {proof['maxReprojectionErrorPx']:.3f} px บนภาพตรวจ 576 × 576 px "
+                f"ใช้เป็นจุดเริ่มต้น {edges['added']:,} จุด "
+                "[บันทึกผล](occlusion-observations/proof.json)"
+            )
+        if proof["verifiedSeeds"]:
+            prep.append(
+                "- [เปิดภาพต้นทาง 3 มุมของจุดเริ่มต้นแต่ละจุด](observation-proof.html) "
+                "ดูเฉพาะบริเวณที่ตรวจสอบแล้วบนภาพฝึกก่อนเทรน"
+            )
+    if patches.get("protectedByTracks"):
+        prep.append(
+            f"- เก็บจุดที่มีหลักฐานจากภาพจริงใกล้ขอบคนไว้ {patches['protectedByTracks']:,} จุดระหว่างกรอง"
+        )
+    if (work / "source-review.html").is_file():
+        prep.append(
+            "- [เทียบภาพจริงกับโมเดลที่มุมเดียวกัน](source-review.html) "
+            "ใช้ภาพที่กันไว้รายงานผล ลายเฉียงระบุส่วนที่ไม่มีภาพอ้างอิงในมุมนั้น"
+        )
+    if (work / "display.json").is_file():
+        display = read("display.json")
+        if display["grids"]:
+            prep.append(
+                f"- ระบบเลือกการกรองจุดขนาดเล็กจากภาพชุดเลือกค่า {len(display['views'])} มุม "
+                "ใช้ค่าเดียวกันในตัวดูฉาก ภาพตัวอย่าง และวิดีโอ "
+                "[ผลการวัดก่อนส่งออก](display.json)"
+            )
+    if refinement.get("limitedVeils"):
+        prep.append(
+            f"- จำกัดความทึบของจุดกว้างใกล้แนวเดินที่ไม่มีหลักฐานผิวรองรับ "
+            f"{refinement['limitedVeils']:,} จุดในการทดสอบปรับผิว"
+        )
+    removal = record["removal"]
+    prepared = "".join(row + "\n" for row in prep)
     selected_mask = selection["selection"]
     source = html.escape(record["source"]["name"]).replace("`", "&#96;")
     digest = record["source"]["sha256"]
@@ -153,8 +285,9 @@ def quality_report(work, record, meta):
         notes.append("ตรวจพบสัญญาณคนในมุม " + ", ".join(audit["flagged"]))
     if not audit.get("tileEngine"):
         notes.append("ไม่มีผลตรวจเพิ่มเติมแบบแบ่งภาพย่อยจาก YOLOX")
-    if predicted:
-        notes.append("ผิวที่ประมาณจากบริเวณใกล้เคียงอาจต่างจากของจริงในส่วนที่ถูกบังทุกมุม")
+    notes.append("ระบบไม่คัดลอกวัตถุอื่นหรือสร้างส่วนที่ถูกบังตลอด พื้นที่ที่ไม่มีหลักฐานอาจโปร่ง ขาด หรือไม่คม")
+    if sky.get("added") or distant.get("added"):
+        notes.append("ฉากไกลใช้ทิศทางและสีที่สังเกตได้ ระยะจริงของท้องฟ้าและวัตถุไกลมากยังไม่แน่นอน")
     if not test["depth_captures"]:
         notes.append("ไม่มีข้อมูลความลึกเพียงพอในชุดรายงาน")
     if not test["rgb_views"]:
@@ -167,6 +300,13 @@ def quality_report(work, record, meta):
     video = checks["preview"]
     params = checks["matchedParametersPerPoint"]
     compressed = number(checks["maxPositionError"], 7)
+    harmonics = ""
+    if checks.get("spzSHBits") == 8:
+        harmonics = (
+            f"\n\nSPZ เก็บค่าสีที่เปลี่ยนตามมุมมองด้วยความละเอียด 8 บิตต่อสัมประสิทธิ์ "
+            f"เมื่อถอดรหัสแล้วเทียบกับโมเดล ค่าสัมประสิทธิ์มี RMSE {number(checks['shRMSE'], 6)} "
+            f"มี {checks['shOutsideRange']:,} ค่าที่อยู่นอกช่วง ±127/128"
+        )
     return f"""# ผลตรวจฉากที่ระบบสร้างอัตโนมัติ
 
 **{source}** · {"Insta360 X4 360°" if auto["camera"] == "x4" else "กล้องปกติ"} · ต้นฉบับ {duration:.2f} วินาที
@@ -179,9 +319,8 @@ def quality_report(work, record, meta):
 {prepared}- จุดตั้งต้นจากการจับคู่ {initial["sparse"]:,} จุด เพิ่มจากสเตอริโอ {initial["added"]:,} จุด และจากฉากหลังไกล {(initial.get("sky") or {}).get("seeds", 0):,} จุด
 - ก่อนเทรนความละเอียดสูงเพิ่มจุดตามลายพื้นผิวที่มีความลึกสนับสนุน {detail_seeds:,} จุด วางตามแนวผิวได้ {detail.get("oriented", 0):,} จุด
 - ขั้นปรับผิวที่เลือกทดลองลดความทึบ {attenuated:,} จุด ในจำนวนนี้มีจุดโปร่งขนาดใหญ่ใกล้แนวกล้อง {near_camera:,} จุด ตัวเลขนี้นับก่อนเทรนปรับผิว
-- พบปริมาตรที่ต้องซ่อมจากหลักฐานคนซ้ำ {auto["detectedVolumes"]:,} บริเวณ ตัดออกในขั้นซ่อม {auto["removedSplats"]:,} จุด
-- เสริมพื้นจากหลายมุม {auto["multiviewFloorSeeds"]:,} จุด ประมาณพื้น {auto["estimatedFloorSeeds"]:,} จุด ผิวอื่น {auto["estimatedSurfaceSeeds"]:,} จุด และช่องโปร่งในพื้นหลัง {backing:,} จุด
-- ตรวจจุดประมาณกับภาพฝึก {patches.get("patchViews", 0):,} จังหวะ ปรับสี {patches.get("patchColors", 0):,} จุด ลดความทึบ {patches.get("patchAttenuated", 0):,} จุด สองจำนวนนี้อาจนับจุดเดียวกัน
+- พบคนที่บังพื้นที่เดิมจากหลายมุม {auto["detectedVolumes"]:,} บริเวณ ตัดออก {removal["removed"]:,} จุดจาก {removal["inputSplats"]:,} จุด
+- ขั้นกรองคนลบจุดได้อย่างเดียว ตรวจเทียบ {removal["attributesPerSplat"]} ค่าต่อจุด ครบ {removal["retained"]:,} จุดที่เหลือ ตรงกันทุกบิต [หลักฐาน](removal-proof.json) ขั้นเทรนปรับผิวหลังจากนั้นยังปรับพารามิเตอร์ของจุดเดิมได้ตามภาพฝึกและสเตอริโอ
 - ตรวจร่องรอยคนที่มุมเดียวกัน {audit["views"]} มุม ระบบพบสัญญาณคนในต้นฉบับ {detected} มุม และในภาพจากโมเดล {len(audit["flagged"])} มุม ดูรายละเอียดใน [ผลตรวจคน](render-audit.json) และ [ภาพจากมุมที่ตรวจ](render-audit.jpg)
 - {film} ดู [ผลตรวจรายเฟรม](preview-audit.json)
 
@@ -209,7 +348,7 @@ def quality_report(work, record, meta):
 
 ## ผลตรวจไฟล์
 
-ตรวจ PLY ทั้ง {checks["points"]:,} จุด จุดละ {params} ค่า ตรงกับโมเดลที่เลือกทุกค่า เมื่อบีบอัด PLY ซ้ำได้ไฟล์ตรงกับ SPZ ที่ส่งออกทุกไบต์ ตำแหน่งหลังถอดรหัส SPZ คลาดเคลื่อนสูงสุด {compressed} หน่วยตามแกนพิกัดฉาก
+ตรวจ PLY ทั้ง {checks["points"]:,} จุด จุดละ {params} ค่า ตรงกับโมเดลที่เลือกทุกค่า เมื่อบีบอัด PLY ซ้ำได้ไฟล์ตรงกับ SPZ ที่ส่งออกทุกไบต์ ตำแหน่งหลังถอดรหัส SPZ คลาดเคลื่อนสูงสุด {compressed} หน่วยตามแกนพิกัดฉาก{harmonics}
 
 ตรวจภาพย่อ {checks["views"]} ภาพ เทียบข้อมูลโมเดลและภาพย่อในไฟล์ออฟไลน์ และถอดรหัสวิดีโอ {video["width"]} × {video["height"]} px จำนวน {video["nb_frames"]} เฟรม
 

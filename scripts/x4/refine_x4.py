@@ -11,7 +11,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from surface_evidence import free_space_votes
 from x4.stereo_seeds import capture, load_depth
-from x4.train_x4 import image_rgba
+from x4.train_x4 import image_rgba, with_observations
 
 
 def training_evidence(cameras, split, depth_dir, render_size, on_depth=None):
@@ -78,47 +78,38 @@ def save_stage(folder, model, degree, maximum, report):
     pending.replace(folder / "training_summary.json")
 
 
-def complete_scene(work, model, valid, info, active, size, masks, split):
-    """Remove people and complete supported surfaces before optional depth fitting."""
-    from x4.floor_support import fill_floor
-    from x4.patch_fitting import tune
+def remove_people(work, model, valid, split):
+    """Only subtract person geometry. RGB and geometry must come from training."""
     from x4.person_evidence import remove_residuals
     from x4.repair import repair
 
-    model, filled = fill_floor(model, valid, work / "stereo", info, masks, active, size)
-    floor_count = model.means.shape[1]
-    model, occlusions = repair(work, model, active)
-    if occlusions["volumes"]:
-        model = tune(
-            model,
-            occlusions,
-            valid,
-            set(info["holdout"]),
-            masks,
-            (size, split.get("height", size)),
-            active,
-            expected_base=floor_count - occlusions["removed"],
-        )
-    corrected = 0
+    original = int(model.means.shape[1])
+    model, occlusions, removed = repair(work, model)
     if not occlusions["volumes"] and (work / "moving").is_dir():
         train_times = {capture(c.image_name) for c in valid} - set(split["holdout_capture_indices"])
-        model, corrected = remove_residuals(work, model, train_times)
-    return model, dict(
-        interpolatedSeeds=filled,
-        personColorsReplaced=corrected,
+        model, removed = remove_residuals(work, model, train_times)
+        count = len(removed)
+        occlusions["removed"] += count
+        occlusions["residuals"] = count
+    remaining = int(model.means.shape[1])
+    if original - remaining != occlusions["removed"]:
+        raise ValueError("Person filtering must be strictly subtractive")
+    return model, removed, dict(
+        interpolatedSeeds=0,
+        personColorsReplaced=0,
         occlusionRepair=occlusions,
-        splats=int(model.means.shape[1]),
+        splats=remaining,
     )
 
 
-def refit(work, scene, model, info, valid, masks, active, report):
+def refit(work, scene, model, info, valid, masks, active, report, sky_evidence=None):
     """Update existing splats in place without growing, dropping or reordering them."""
     from functools import partial
 
     import mlx.core as mx
     from refine_surfaces import fit
     from x4.training_runtime import MetalAdam
-    from x4.trajectory import soften_haze
+    from x4.trajectory import limit_veil, soften_haze, training_geometry
 
     if report["depthCaptures"] < 3:
         report.update(reason="insufficient independent stereo captures")
@@ -131,8 +122,10 @@ def refit(work, scene, model, info, valid, masks, active, report):
     front, seen = free_space_votes(xyz, radius, depth, info)
     updated, count = soften_foreground(logits, front, seen)
     haze = 0
+    geometry = None
     if rig:
-        adjusted, haze = soften_haze(work, xyz, radius, logits, valid, info)
+        geometry = training_geometry(work, valid, info)
+        adjusted, haze = soften_haze(xyz, radius, logits, geometry)
         # Do not apply both reductions to the same splat.
         updated = np.minimum(updated, adjusted)
         count = int(np.count_nonzero(updated < logits))
@@ -148,10 +141,12 @@ def refit(work, scene, model, info, valid, masks, active, report):
     if report["steps"]:
         # Perspective ground at grazing angles needs extra coverage. On rigs,
         # preserve the appearance when only a subset of directions is revisited.
+        high = not rig and max(report["width"], report["height"]) > 1600
         report.update(
             coverageWeight=0.0 if rig else 2.15,
             depthWeight=0.12 if rig else 0.115,
-            appearanceStep=0.32 if rig else 1.0,
+            appearanceStep=0.32 if rig else (0.55 if high else 1.0),
+            distributionWeight=0.068 if high else 0.0,
         )
         fit(
             model,
@@ -168,7 +163,17 @@ def refit(work, scene, model, info, valid, masks, active, report):
             optimizer=MetalAdam,
             coverage_weight=report["coverageWeight"],
             appearance_step=report["appearanceStep"],
+            distribution_weight=report["distributionWeight"],
+            sky_evidence=sky_evidence,
         )
+    if geometry is not None:
+        capped, report["limitedVeils"] = limit_veil(
+            np.asarray(model.means[0]),
+            np.exp(np.asarray(model.log_scales[0]).max(axis=1)),
+            np.asarray(model.opacity_logits),
+            geometry,
+        )
+        model.opacity_logits = mx.array(capped)
     if model.means.shape[1] != report["splats"]:
         raise ValueError("Depth fitting changed the number of repaired splats")
     report.update(applied=True)
@@ -206,10 +211,11 @@ def refine(work, training, output, steps, repair_output=None):
         model = model_from([data[k] for k in FILE_FIELDS])
         active, maximum = int(data["active_sh_degree"]), int(data["max_sh_degree"])
     valid = [c for c in scene.cameras if c.image_name not in split["fully_masked_views"]]
+    valid = with_observations(valid, split.get("observations"), (size, height))
     masks = work / "colmap-stereo/masks"
     if not masks.is_dir():
         masks = dataset / "masks"
-    model, repair = complete_scene(work, model, valid, info, active, size, masks, split)
+    model, removed, repair = remove_people(work, model, valid, split)
     base = dict(
         width=size,
         height=height,
@@ -227,8 +233,19 @@ def refine(work, training, output, steps, repair_output=None):
     report = dict(base, steps=steps, onlyRepair=False, applied=False)
     if repair_output is not None:
         save_stage(repair_output, model, active, maximum, base)
+        with (repair_output / "removed-indices.npy").open("xb") as stream:
+            np.save(stream, removed, allow_pickle=False)
         report["orderedBaseSHA256"] = digest(repair_output / name)
-    result = refit(work, scene, model, info, valid, masks, active, report)
+    sky_evidence = None
+    if split.get("skyEvidence"):
+        from x4.sky_guard import load
+
+        evidence = Path(split["checkpoint"]).parent / "sky-evidence.npz"
+        if digest(evidence) != split["skyEvidence"]:
+            raise ValueError("Training sky observations changed before refitting")
+        sky_evidence = load(evidence, split)
+        report["skyTrainingViews"] = len(sky_evidence[0])
+    result = refit(work, scene, model, info, valid, masks, active, report, sky_evidence)
     report["seconds"] = round(perf_counter() - start, 2)
     save_stage(output, result, active, maximum, report)
     return report

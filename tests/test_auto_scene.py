@@ -30,7 +30,7 @@ from x4.evaluate_cleanup import edge_agreement, partition_results
 from x4.human_volume import FloorFrame, Volume, confidence, find_volumes
 from x4.process import prefer_cleanup
 from x4.render_flight import automatic_path
-from x4.repair import bilateral_fill, classified, supported_colors
+from x4.repair import classified
 
 
 class CompletionTests(unittest.TestCase):
@@ -71,32 +71,6 @@ class CompletionTests(unittest.TestCase):
             np.full(4, 21),
         )
         np.testing.assert_array_equal(remove, [True, False, False, False])
-
-    def test_planar_completion_requires_opposing_matching_material(self):
-        x, y = np.meshgrid(np.arange(0.16, 0.29, 0.01), np.arange(-0.22, 0.22, 0.01))
-        right = np.column_stack([x.ravel(), y.ravel()])
-        both = np.vstack([right, -right])
-        colors = np.tile([0.74, 0.62, 0.32], (len(both), 1))
-        q = np.array([[0.0, 0.0], [0.0, 0.35]])
-        accepted, tint = bilateral_fill(both, colors, q)
-        np.testing.assert_array_equal(accepted, [True, False])
-        np.testing.assert_allclose(tint[0], colors[0], atol=1e-5)
-        colors[: len(right)] = 0.1
-        self.assertFalse(bilateral_fill(both, colors, q)[0].any())
-        self.assertFalse(bilateral_fill(right, colors[: len(right)], q)[0].any())
-
-    def test_unconstrained_colors_cannot_create_black_patches(self):
-        values = np.array(
-            [
-                [0.0, 0.0, 0.0],
-                [0.4, 0.3, 0.2],
-                [0.49, 0.36, 0.17],
-                [0.38, 0.32, 0.20],
-                [1.2, 0.5, 0.3],
-                [-0.1, 0.0, 0.5],
-            ]
-        )
-        np.testing.assert_array_equal(supported_colors(values), [0, 1, 1, 1, 0, 0])
 
     def test_sky_needs_top_connection_and_clear_pixels(self):
         image = np.zeros((100, 180, 3), "uint8")

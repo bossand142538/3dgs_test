@@ -8,6 +8,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 import pycolmap
 from source_clock import record_times
@@ -98,7 +99,7 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
                 "-map",
                 f"0:V:{i}",
                 "-vf",
-                f"{frame_filter},scale=3840:3840",
+                frame_filter,
                 "-fps_mode",
                 "vfr",
                 *limit,
@@ -120,7 +121,9 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
                 run("extract.log", *args)
         else:
             run("extract.log", *args)
-        sampled = select_captures(work, raw_dir, verify_frames(raw_dir), fps, rate)
+        sampled = select_captures(
+            work, raw_dir, verify_frames(raw_dir), fps, rate, sensor_side=streams[0]["width"]
+        )
     verify_frames(work / "raw")
     script("prepare_sfm", work)
     script("set_rig", work, source)
@@ -128,10 +131,14 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
 
     mask_people(work, run, rig=True)
     sfm = work / "sfm"
-    # The pinhole remaps depend on calibration and masks, never on the
-    # recovered poses. Build each map once while COLMAP solves the trajectory.
+    # Fine modes validate physical lens parameters before making any
+    # virtual views. Fast modes can overlap fixed factory maps with SfM.
+    check_lenses = mode in {"detail", "ultra"} and sampled >= 15
+    def project():
+        script("project_views", "both", work, log="project-images.log")
+
     with ThreadPoolExecutor(max_workers=1) as pool:
-        projection = pool.submit(script, "project_views", "both", work, log="project-images.log")
+        projection = None if check_lenses else pool.submit(project)
         run(
             "features.log",
             Path(os.environ.get("SCENE_COLMAP_METAL", REPO / ".tools/colmap-metal-deps/build/src/colmap/exe/colmap")),
@@ -154,13 +161,21 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
             "6000",
         )
         run("mapping.log", "bash", CODE / "map_rig.sh", work)
-        projection.result()
+        if projection is not None:
+            projection.result()
     models = [
         pycolmap.Reconstruction(d) for d in (sfm / "sparse").iterdir() if (d / "images.bin").exists()
     ]
     if not models or max(m.num_reg_frames() for m in models) < 3:
         raise ValueError("หาตำแหน่งกล้องไม่พอสำหรับสร้างฉาก 360")
     raw = max(models, key=lambda m: m.num_reg_frames())
+    if check_lenses:
+        from x4.refine_lenses import apply
+
+        start = perf_counter()
+        raw = apply(sfm, raw)
+        run.seconds["refine-lenses"] = round(perf_counter() - start, 3)
+        project()
     captures = sorted(
         int(Path(im.name).stem.split("_")[-1]) for im in raw.images.values() if im.name.startswith("a/")
     )

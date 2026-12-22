@@ -62,7 +62,7 @@ export function byteRange(range, size) {
 }
 
 export async function publishedFile(req, res, folder, asset, type, options = {}) {
-  const record = await proof(folder, Boolean(options.download));
+  const record = await proof(folder, Boolean(options.download || options.report));
   const group = options.report ? "evidence" : "assets";
   const directory = options.report ? "reconstruction" : "scene";
   const expected = record?.[group]?.[asset];

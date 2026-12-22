@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from masked_features import apply_masks, filter_rows
+from masked_features import apply_masks, filter_rows, ordered_observations
 
 
 class FeatureTests(unittest.TestCase):
@@ -22,6 +22,19 @@ class FeatureTests(unittest.TestCase):
         )
         self.kp = np.pad(self.xy, ((0, 0), (0, 4)))
         self.desc = np.arange(7 * 128, dtype="i4").reshape(7, 128).astype("u1")
+
+    def test_canonical_order_is_independent_of_metal_workgroup_order(self):
+        points = self.kp.copy()
+        points[1] = points[0]
+        expected = ordered_observations(points, self.desc)
+        shuffled = np.array([6, 1, 0, 4, 5, 3, 2])
+        actual = ordered_observations(points[shuffled], self.desc[shuffled])
+        for left, right in zip(expected, actual, strict=True):
+            np.testing.assert_array_equal(left, right)
+        self.assertEqual(
+            sorted(zip(map(bytes, points), map(bytes, self.desc))),
+            sorted(zip(map(bytes, actual[0]), map(bytes, actual[1]))),
+        )
 
     def test_keeps_descriptor_order_and_rejects_offscreen(self):
         a, b = filter_rows(self.mask, self.mask.shape, self.kp, self.desc)

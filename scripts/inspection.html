@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>เทียบภาพเรนเดอร์ · Splat Studio</title>
+<style>
+  * { box-sizing:border-box }
+  body { color:#eff3fd; background:#111517; margin:0 auto; max-width:1536px; font:16px/1.55 system-ui,sans-serif; padding:20px }
+  header,nav { display:flex; align-items:center; flex-wrap:wrap; gap:12px; justify-content:space-between }
+  h1 { font-size:1.34rem; margin:0; font-weight:600 }
+  button,select { font:inherit; background:#293033; border:1px solid #495659; border-radius:9px; padding:7px 14px; color:inherit; cursor:pointer }
+  button:focus-visible,select:focus-visible { outline:2px solid #86ebd4 }
+  nav { max-width:100% }
+  select { max-width:100%; min-width:0; text-overflow:ellipsis }
+  @media(max-width:700px) { nav { width:100% } select { flex:1 } }
+  #viewport { margin:18px auto 0; max-height:73vh; overflow:auto; overscroll-behavior:contain }
+  figure { position:relative; width:fit-content; max-width:100%; margin:auto; line-height:0; cursor:ew-resize; touch-action:pan-y }
+  .native figure { max-width:none; touch-action:pan-x pan-y; cursor:auto }
+  .native img { max-width:none; max-height:none }
+  #a.masked { background:repeating-linear-gradient(135deg,#2c3640,#2c3640 5px,#394552 5px,#394552 10px) }
+  #info { color:#a7f4d8; margin-top:4px; font-variant-numeric:tabular-nums }
+  #zoom { font-size:14px; white-space:nowrap; padding:6px 10px }
+  img { max-width:100%; max-height:73vh; width:auto; height:auto; border-radius:8px; pointer-events:none; user-select:none }
+  #a { position:absolute; left:0; top:0; clip-path:inset(0 50% 0 0) }
+  #cut { height:100%; position:absolute; top:0; left:50%; border-left:2px solid white; pointer-events:none }
+  a { color:#abecd3; text-decoration:none }
+  footer { display:flex; align-items:center; gap:14px; padding:10px 0 }
+  input { accent-color:#a7f4d8; flex:1; min-width:60px; cursor:ew-resize }
+  span { color:#adb9bc }
+  p { color:#b5c1c4; font-size:14px; margin:0 0 8px }
+</style>
+<header><h1>เทียบภาพเรนเดอร์จากโมเดล</h1><nav><button id="prev" aria-label="มุมก่อนหน้า">←</button>
+  <select id="shots" aria-label="เลือกมุมกล้อง"></select><button id="next" aria-label="มุมถัดไป">→</button><span id="count"></span></nav></header>
+<p id="info" hidden></p>
+<div id="viewport"><figure><img id="b" alt="รุ่นใหม่"><img id="a" alt="รุ่นก่อน"><div id="cut"></div></figure></div>
+<footer><a id="left" target="_blank" rel="noopener">รุ่นก่อน ↗</a><input type="range" id="range" aria-label="เลื่อนเส้นเปรียบเทียบ" value="50">
+<a id="right" target="_blank" rel="noopener">รุ่นใหม่ ↗</a><button id="zoom" aria-pressed="false">1:1</button></footer>
+<section id="versions">
+<p>เลื่อนเส้นเพื่อเทียบภาพ หรือตามลิงก์เพื่อดูภาพเต็ม ทั้งสองภาพเรนเดอร์ด้วยมุมกล้องเดียวกันหลังจัดแนวเส้นทางถ่าย ไม่มีการแต่งภาพ</p>
+<p>ระบบเลือกมุมตามพื้นที่ของวัตถุและตำแหน่งกล้องที่กันไว้ มุมที่ขยับจากเส้นทางถ่ายและบริเวณที่เคยถูกบังใช้ดูรูปทรงที่ประมาณขึ้น ไม่มีภาพจริงสำหรับยืนยันทุกจุด <a href="../metrics.json">ดูตัวเลข</a> · <a href="views.json">ดูข้อมูลกล้อง</a></p>
+</section>
+<section id="reference" hidden>
+<p>ซ้ายเป็นเฟรมจริงที่ปรับตามเลนส์และกันไว้ตรวจผล ขวาเป็นภาพจากโมเดลที่กล้องตำแหน่งเดียวกัน เลื่อนเส้นเพื่อเทียบ หรือกดชื่อภาพเพื่อดูเต็มพื้นที่</p>
+<p>ลายเฉียงคือส่วนที่กันออกจากภาพอ้างอิง เช่น คนและขอบเลนส์ จึงยืนยันรายละเอียดตรงนั้นจากเฟรมนี้ไม่ได้ ระบบเลือกเวลาและทิศกล้องโดยไม่ใช้คะแนนภาพ</p>
+</section>
+<script>
+const panels=/*PANELS*/;
+const get=id=>document.getElementById(id);
+const shots=get('shots');
+const source=panels[0].photo;
+const viewport=get('viewport');
+if(source) {
+  document.title='เทียบภาพจริงกับโมเดล · Splat Studio';
+  document.querySelector('h1').textContent='เทียบภาพจริงกับโมเดล';
+  get('a').classList.add('masked');
+  get('versions').hidden=true;
+  get('reference').hidden=get('info').hidden=false;
+  for (const [link,image,title,value] of [['left','a','ภาพจริง',100],['right','b','โมเดล',0]]) {
+    const el=get(link);
+    el.textContent=get(image).alt=title;
+    el.href='#'+image;
+    el.removeAttribute('target');
+    el.onclick=event=>{ event.preventDefault(); reveal(value); };
+  }
+}
+for(const [i,panel] of panels.entries()) shots.add(new Option((i+1)+'. '+panel.group+' · จังหวะ '+panel.time,i));
+function show(index) {
+  shots.selectedIndex=(index+panels.length)%panels.length;
+  const p=panels[shots.selectedIndex];
+  get('a').src=p.before;
+  get('b').src=p.after;
+  if(source) {
+    const t=p.seconds==null ? '' : p.seconds.toFixed(3)+' วินาที · ';
+    get('info').textContent=t+p.width+' × '+p.height+' · เทียบได้ '+p.coverage+'% ของภาพ';
+  } else {
+    get('left').href=p.before;
+    get('right').href=p.after;
+  }
+  get('count').textContent=(shots.selectedIndex+1)+' / '+panels.length;
+}
+get('prev').onclick=()=>show(shots.selectedIndex-1);
+get('next').onclick=()=>show(shots.selectedIndex+1);
+shots.onchange=()=>show(shots.selectedIndex);
+function reveal(v) {
+  get('range').value=v;
+  const width=frame.clientWidth;
+  const offset=viewport.scrollLeft+Math.min(width,viewport.clientWidth)*Number(v)/100;
+  const cut=width ? Math.max(0,Math.min(100,100*offset/width)) : v;
+  get('a').style.clipPath='inset(0 '+(100-cut)+'% 0 0)';
+  get('cut').style.left=cut+'%';
+}
+get('range').oninput=event=>reveal(event.target.value);
+const frame=document.querySelector('figure');
+const update=()=>reveal(get('range').value);
+viewport.onscroll=update;
+const resize=new ResizeObserver(update);
+resize.observe(frame);
+resize.observe(viewport);
+get('zoom').onclick=()=>{
+  const zoom=viewport.classList.toggle('native');
+  get('zoom').textContent=zoom?'พอดี':'1:1';
+  get('zoom').setAttribute('aria-pressed',String(zoom));
+  viewport.scrollTo((frame.clientWidth-viewport.clientWidth)/2,(frame.clientHeight-viewport.clientHeight)/2);
+  update();
+};
+function drag(event) {
+  const rect=frame.getBoundingClientRect();
+  const view=viewport.getBoundingClientRect();
+  reveal(Math.max(0,Math.min(100,Math.round(100*(event.clientX-Math.max(rect.left,view.left))/Math.min(view.width,rect.width)))));
+}
+frame.onpointerdown=event=>{
+  if(viewport.classList.contains('native') && event.pointerType==='touch') return;
+  frame.setPointerCapture(event.pointerId);
+  drag(event);
+};
+frame.onpointermove=event=>{
+  if(frame.hasPointerCapture(event.pointerId)) drag(event);
+};
+show(0);
+</script>
+</html>

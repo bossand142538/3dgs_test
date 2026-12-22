@@ -49,6 +49,7 @@ class SensorTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             pair = SensorComparison.__new__(SensorComparison)
+            pair.observations = None
             pair.roots = {"baseline": root / "a", "enhanced": root / "b"}
             pair.size = (32, 16)
             pair.color = {}
@@ -67,6 +68,12 @@ class SensorTests(unittest.TestCase):
             self.assertFalse(target[:, :2, 3].any())
             self.assertTrue(target[:, 2:, 3].all())
             np.testing.assert_array_equal(keep, target[..., 3] > 0)
+            pair.observations = root / "b/observations"
+            (pair.observations / "images").mkdir(parents=True)
+            cv2.imwrite(str(pair.observations / "images" / name), np.full((16, 32, 3), 203, "u1"))
+            high, high_keep = pair.target(name)
+            np.testing.assert_array_equal(high[..., :3], 203)
+            np.testing.assert_array_equal(high_keep, keep)
             (root / "b/frames" / name).write_bytes(b"other source")
             with self.assertRaisesRegex(ValueError, "exposure"):
                 pair.target(name)

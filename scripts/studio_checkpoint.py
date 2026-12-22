@@ -13,7 +13,9 @@ def save_checkpoint(path, model, color_mode, active, maximum, summary):
         raise ValueError("Studio checkpoints require spherical harmonics")
     tensors = dict(
         means=model.means,
-        quats_wxyz=model.normalized_quats,
+        # The removal checkpoint is already normalized by the trainer.
+        # Renormalizing a second time can change its last bits.
+        quats_wxyz=model.quats if summary.get("onlyRepair") else model.normalized_quats,
         log_scales=model.log_scales,
         features_dc=model.features_dc,
         features_rest=model.features_rest,

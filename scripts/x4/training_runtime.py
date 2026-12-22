@@ -68,3 +68,66 @@ class MetalStrategy(ScannerDefaultStrategyRuntime):
     def summary(self):
         self._sync()
         return super().summary()
+
+
+def split_ellipsoids(means, scales, rotations, logits):
+    """Symmetric long-axis split (arXiv:2508.12313, Long-Axis Split).
+
+    Replace random offsets in all three dimensions with two children on the
+    principal axis. In particular, a planar parent stays on the same plane.
+    Ordering matches the paired feature/optimizer state in the MLX trainer.
+    """
+    axis = np.argmax(scales, axis=1)
+    rows = np.arange(len(axis))
+    offset = 0.45 * scales[rows, axis, None] * rotations[rows, :, axis]
+    centers = np.concatenate((means - offset, means + offset))
+    widths = scales * np.float32(np.sqrt(1 - 0.45**2))
+    widths[rows, axis] = 0.55 * scales[rows, axis]
+    # Children overlap. Reduce their alpha instead of duplicating opacity
+    # along the training ray, which can introduce a front-facing veil.
+    alpha = 0.65 / (1.0 + np.exp(-np.clip(logits, -30, 30)))
+    return (
+        centers.astype(np.float32),
+        np.tile(np.log(np.maximum(widths, 1e-12)), (2, 1)).astype(np.float32),
+        np.tile(np.log(alpha / (1 - alpha)), 2).astype(np.float32),
+    )
+
+
+class DetailStrategy(MetalStrategy):
+    """Use both the geometry and angular visibility of high-gradient splats."""
+
+    def _duplicate_high_grad_small(self, model, optimizers, color_mode):
+        # Use a single ranked split operation for both large and small splats.
+        return 0
+
+    def _split_high_grad_large(self, step, original_gaussian_count, model, optimizers, color_mode):
+        from scanner_points_training_utils import quat_wxyz_to_rotmat
+
+        if color_mode != "sh":
+            raise ValueError("Expected a spherical-harmonic model for detail fitting")
+        available = self.detail_budget - original_gaussian_count
+        if available <= 0:
+            return 0
+        score = self.grad2d / np.maximum(1, self.count)
+        # Avoid allocating the budget to isolated gradients in a single view.
+        score *= np.minimum(1, 0.5 + 0.25 * self.count)
+        selected = np.flatnonzero(score > self.config.grow_grad2d)
+        if len(selected) > available:
+            order = np.argsort(-score[selected], kind="stable")
+            selected = np.sort(selected[order[:available]])
+        if not len(selected):
+            return 0
+        mask = np.zeros(original_gaussian_count, dtype=bool)
+        mask[selected] = True
+        mx.eval(model.means, model.log_scales, model.normalized_quats, model.opacity_logits)
+        children = split_ellipsoids(
+            np.asarray(model.means[0])[selected],
+            np.exp(np.asarray(model.log_scales[0])[selected]),
+            quat_wxyz_to_rotmat(np.asarray(model.normalized_quats[0])[selected]),
+            np.asarray(model.opacity_logits[0])[selected],
+        )
+        for name in ("means", "quats", "log_scales", "opacity_logits", "features_dc", "features_rest"):
+            self._apply_split_to_param_and_optimizer(model, optimizers, name, mask, *children)
+        self._apply_split_to_state(mask)
+        mx.eval(model.means, model.quats, model.log_scales, model.opacity_logits)
+        return int(len(selected))

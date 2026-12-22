@@ -59,6 +59,11 @@ def run(folder):
                 raise ValueError("Unsupported duration")
             from scene_pipeline import process
 
+            if job.get("mode", "detail") in ("detail", "ultra"):
+                from export_scene import packing_options
+
+                failure = "อัปเดตตัวส่งออก SPZ ด้วย scripts/setup_mlx.sh ก่อนเริ่มงาน"
+                packing_options(precise=True)
             failure = "ประมวลผลฉากไม่สำเร็จ ตรวจสอบ worker.log และ reconstruction/logs ของงาน"
             record = start_run(job, source)
             try:

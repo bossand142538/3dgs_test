@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; img-src data:; style-src 'unsafe-inline'">
+<title>ตรวจที่มาของจุดรอบคน · Splat Studio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;background:#0d1316;color:#edf2f0;font:16px/1.6 system-ui,sans-serif;max-width:1440px;padding:clamp(14px,3vw,42px)}
+header,nav,article,footer{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid #334345;padding-bottom:21px}
+h1,p,h2{margin:0}
+h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.035em;font-weight:600}
+h2{font-size:16px;font-weight:580}
+aside{color:#83e4c2;font-size:12px;font-weight:650;letter-spacing:.13em}
+p,small,footer{color:#a5b6b8;font-size:14px}
+strong,output{font-variant-numeric:tabular-nums;font-weight:550;color:#8ae8c7}
+nav{padding:20px 0}
+button,input,select{font:inherit;accent-color:#7ce4bd;cursor:pointer;min-height:42px;border-radius:8px}
+button,select{background:#1b292d;color:#f7fbfa;border:1px solid #415559;padding:4px 13px}
+button:hover,select:hover{background:#25373b}
+button:disabled{opacity:.4}
+:focus-visible{outline:2px solid #7ce4bd;outline-offset:3px}
+input{flex:auto;min-width:130px}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+section{background:#141f23;border:1px solid #2a393d;border-radius:16px;overflow:hidden}
+article{gap:6px;padding:13px 16px;font-size:14px}
+section>canvas{width:100%;display:block;background:#080f12;cursor:crosshair}
+article canvas{width:70px;height:70px;image-rendering:pixelated;border:1px solid #6d8b88;background:#080f12}
+small{display:block;font-variant-numeric:tabular-nums}
+footer{margin:18px 0;align-items:start}
+code{font-size:11px;overflow-wrap:anywhere;color:#87a4a6}
+#counter{min-width:115px;display:inline-block;text-align:center}
+@media(max-width:1020px){main{gap:9px}article{padding:11px}small{font-size:12px}article canvas{width:54px;height:54px}}
+@media(max-width:760px){main{grid-template-columns:1fr}nav{gap:8px}input{order:4;width:100%;margin:0}article canvas{width:72px;height:72px}small{font-size:14px}}
+</style>
+<header>
+  <div><aside>SPLAT STUDIO</aside><h1>ที่มาของจุดรอบคน</h1><p>คลิกบริเวณที่มองเห็นในภาพ เพื่อดูจุดเดียวกันจาก 3 จังหวะถ่าย</p></div>
+  <div><strong id="total"></strong><p id="details" aria-live="polite"></p></div>
+</header>
+<nav aria-label="เลือกจุดเริ่มต้น">
+  <select id="region" aria-label="เลือกบริเวณ"></select>
+  <select id="zoom" aria-label="ระยะขยายภาพ">
+    <option value="1">เต็มภาพ</option>
+    <option value="2">ขยาย 2×</option>
+    <option value="4" selected>ขยาย 4×</option>
+    <option value="8">ขยาย 8×</option>
+  </select>
+  <input type="range" id="slider" aria-label="ลำดับจุด" min="0" value="0">
+  <div><button id="prev" aria-label="จุดก่อนหน้า">←</button> <output id="counter" for="slider"></output> <button id="next" aria-label="จุดถัดไป">→</button></div>
+</nav>
+<main></main>
+<template>
+  <section>
+    <article><h2></h2><strong></strong></article>
+    <canvas aria-label="ภาพฝึกจากวิดีโอ"></canvas>
+    <article>
+      <div><small></small><small></small><small></small></div>
+      <canvas width="17" height="17" aria-label="พิกเซลรอบจุดที่เลือก"></canvas>
+    </article>
+  </section>
+</template>
+<footer>
+  <div>สีตั้งต้นมาจากภาพแรก อีกสองภาพใช้ยืนยันตำแหน่งและสี ส่วนมืดคือพื้นที่ที่ซ่อนไว้ในรายงานนี้
+    <p id="scale"></p><p>จุดเหล่านี้ใช้เริ่มเทรนโมเดล 3 มิติ ตำแหน่ง สี ขนาดและความทึบอาจเปลี่ยนระหว่างเทรน</p>
+  </div>
+  <div>SHA-256 <code>tracks.npz</code><br><code id="sha"></code></div>
+</footer>
+<script type="application/json" id="data"><!--OBSERVATIONS--></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('data').textContent);
+$('data').remove();
+const {side,points,groups,sources}=data;
+const links=new DataView(Uint8Array.from(atob(data.links),c=>c.charCodeAt(0)).buffer);
+const value=(i,j,k)=>links.getFloat32(4*((i*3+j)*6+k),true);
+const callers=sources.map(()=>[]);
+const grouped=new Map();
+for(let i=0;i<points.length;i++){
+  if(!grouped.has(groups[i]))grouped.set(groups[i],[]);
+  grouped.get(groups[i]).push(i);
+  for(let j=0;j<3;j++)callers[value(i,j,0)].push([i,j]);
+}
+for(const key of grouped.keys())$('region').add(new Option('บริเวณที่ '+(key+1),key));
+const cards=Array.from({length:3},(_,j)=>{
+  const fragment=document.querySelector('template').content.cloneNode(true);
+  const card=fragment.querySelector('section');
+  card.querySelector('h2').textContent=['ภาพต้นทาง','ภาพยืนยัน 1','ภาพยืนยัน 2'][j];
+  const [canvas,zoom]=card.querySelectorAll('canvas');
+  canvas.width=canvas.height=side;
+  document.querySelector('main').append(fragment);
+  return {card,canvas,zoom,labels:card.querySelectorAll('small')};
+});
+const fmt=n=>n.toLocaleString('th-TH');
+$('total').textContent=fmt(points.length)+' จุดจาก '+fmt(new Set(sources.map(s=>s.time)).size)+' จังหวะถ่าย';
+$('scale').textContent='พิกัดระบุบนเฟรมที่ใช้วัด เริ่มที่ (0, 0) มุมซ้ายบน ค่าคลาดเคลื่อนวัดบนภาพปรับมุม '+side+' × '+side+' พิกเซล';
+$('sha').textContent=data.sha;
+const slider=$('slider');
+let list,revision=0;
+async function display(i,j,ticket){
+  const {card,canvas,zoom,labels}=cards[j];
+  const [id,x,y,u,v,e]=Array.from({length:6},(_,k)=>value(i,j,k));
+  const src=sources[id];
+  canvas.onclick=null;
+  const img=new Image();
+  img.src='data:image/png;base64,'+src.pixels;
+  await img.decode();
+  if(ticket!==revision)return;
+  const size=Math.round(side/Number($('zoom').value));
+  const start=p=>Math.max(0,Math.min(side-size,Math.round(p-size/2)));
+  const left=start(x),top=start(y);
+  canvas.width=canvas.height=size;
+  canvas.style.imageRendering=size<side/2?'pixelated':'auto';
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(img,-left,-top);
+  const [r,g,b]=ctx.getImageData(x-left,y-top,1,1).data;
+  const z=zoom.getContext('2d');
+  z.clearRect(0,0,17,17);z.drawImage(img,8-x,8-y);
+  ctx.beginPath();ctx.arc(x-left+.5,y-top+.5,Math.max(2,12*size/side),0,2*Math.PI);
+  ctx.lineWidth=5*size/side;ctx.strokeStyle='#071719';ctx.stroke();
+  ctx.lineWidth=2.5*size/side;ctx.strokeStyle='#7cf6cd';ctx.stroke();
+  const name=src.frame===null?'จังหวะ '+src.time:'เฟรม '+fmt(src.frame)+' · '+src.seconds.toFixed(3)+' วินาที';
+  card.querySelector('strong').textContent=name;
+  const lens=src.lens?'เลนส์ '+src.lens.toUpperCase()+' · ':'';
+  labels[0].textContent=lens+src.shape[1]+' × '+src.shape[0]+' px';
+  labels[1].textContent='('+u.toFixed(1)+', '+v.toFixed(1)+') · RGB '+[r,g,b].join(' ');
+  labels[2].textContent='ฉายกลับคลาดเคลื่อน '+e.toFixed(3)+' px';
+  canvas.onclick=event=>{
+    const box=canvas.getBoundingClientRect();
+    const a=left+(event.clientX-box.left)*size/box.width-.5,b=top+(event.clientY-box.top)*size/box.height-.5;
+    let best=18,pick=-1;
+    for(const [ix,jx] of callers[id]){
+      const d=Math.hypot(value(ix,jx,1)-a,value(ix,jx,2)-b);
+      if(d<best){best=d;pick=ix;}
+    }
+    if(pick>=0)show(list.indexOf(pick));
+  };
+}
+function show(n){
+  slider.value=n;
+  const i=list[+slider.value];
+  $('prev').disabled=+slider.value===0;
+  $('next').disabled=+slider.value===list.length-1;
+  $('details').textContent='รหัสจุด COLMAP '+points[i];
+  $('counter').value=fmt(+slider.value+1)+' / '+fmt(list.length);
+  const ticket=++revision;
+  requestAnimationFrame(()=>{
+    if(ticket===revision) Promise.all(cards.map((_,j)=>display(i,j,ticket))).catch(()=>{
+      if(ticket===revision)$('details').textContent='อ่านข้อมูลภาพไม่สำเร็จ';
+    });
+  });
+}
+$('region').onchange=()=>{list=grouped.get(+$('region').value);slider.max=list.length-1;show(0)};
+slider.oninput=()=>show(+slider.value);
+$('zoom').onchange=slider.oninput;
+$('prev').onclick=()=>show(+slider.value-1);
+$('next').onclick=()=>show(+slider.value+1);
+$('region').onchange();
+</script>
+</html>

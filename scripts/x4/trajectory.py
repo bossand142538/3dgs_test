@@ -62,23 +62,66 @@ def haze_mask(xyz, sigma, logits, centers, height, evidence):
     return clear if clear.sum() <= 0.01 * len(clear) else np.zeros_like(clear)
 
 
-def soften_haze(work, xyz, sigma, logits, cameras, info):
+def training_geometry(work, cameras, info):
     """Infer the near range from a reliable floor without assuming metric units."""
     import pycolmap
 
     train = [c for c in cameras if c.image_name not in info["holdout"]]
     sparse = work / "colmap-stereo/sparse"
     if not sparse.is_dir() or not any("_down/" in c.image_name for c in train):
-        return logits, 0
+        return
     plane = collect_floor(work / "stereo", info["maps"], train)
     if plane is None:
-        return logits, 0
+        return
     initial = pycolmap.Reconstruction(sparse)
     evidence = np.asarray([p.xyz for p in initial.points3D.values()])
     centers = np.array([-c.viewmat[:3, :3].T @ c.viewmat[:3, 3] for c in train])
-    suspect = haze_mask(xyz, sigma, logits, centers, plane[2], evidence)
+    return np.unique(np.round(centers, decimals=6), axis=0), plane[2], evidence
+
+
+def soften_haze(xyz, sigma, logits, geometry):
+    if geometry is None:
+        return logits, 0
+    suspect = haze_mask(xyz, sigma, logits, *geometry)
     updated = logits.copy()
     # Reduce odds by ~3x before refitting. Let the normal depth acceptance
     # checks back off this entire update if held-out quality suffers.
     updated.reshape(-1)[suspect] -= 1.15
     return updated, int(suspect.sum())
+
+
+def limit_veil(xyz, sigma, logits, geometry):
+    """Bound the optical mass of unsupported splats after geometric fitting.
+
+    A very faint Gaussian near the lens can grow during refinement until it
+    covers much of the viewport. At a fixed distance its projected area
+    scales as (sigma / distance)^2. Cap this area times opacity. Also limit
+    very wide off-axis splats, which project abnormally at grazing angles.
+    Use training locations and surface anchors exclusively.
+    """
+    if geometry is None:
+        return logits, 0
+    centers, height, evidence = geometry
+    if len(centers) < 4 or len(evidence) < 32 or not np.isfinite(height) or height <= 0:
+        return logits, 0
+    alpha = np.exp(-np.logaddexp(0.0, -logits.reshape(-1)))
+    idx = np.flatnonzero((alpha < 0.16) & (sigma > 0.006 * height))
+    if not len(idx):
+        return logits, 0
+    distance = cKDTree(centers).query(xyz[idx])[0] / height
+    angle = (sigma[idx] / height) / np.maximum(distance, 1.0e-5)
+    # Gradually taper the test beyond the immediate camera corridor.
+    minimum = 0.115 + 0.145 * np.clip((distance - 0.48) / 0.55, 0.0, 1.0)
+    possible = (distance < 1.10) & (angle > minimum)
+    if not possible.any():
+        return logits, 0
+    angle, idx = angle[possible], idx[possible]
+    detached = cKDTree(evidence).query(xyz[idx])[0] > 0.025 * height
+    cap = np.clip(0.00077 / angle**2, 0.0015, 0.16)
+    change = detached & (alpha[idx] > cap * (1 + 1e-6))
+    count = int(change.sum())
+    if not count or count > 0.01 * len(xyz):
+        return logits, 0
+    updated = logits.copy()
+    updated.reshape(-1)[idx[change]] = np.log(cap[change] / (1 - cap[change]))
+    return updated, count

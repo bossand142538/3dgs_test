@@ -49,13 +49,27 @@ def export_ply(checkpoint: Path, output: Path) -> int:
     return len(vertices)
 
 
-def export_spz(ply_path: Path, output: Path, count: int):
+def packing_options(precise=False):
+    """Retain the viewer's SPZ v3 layout even with newer Niantic bindings."""
+    import spz
+
+    pack = spz.PackOptions()
+    pack.from_coord = spz.RDF
+    if hasattr(pack, "version"):
+        pack.version = 3
+    if precise:
+        if not hasattr(pack, "sh_rest_bits"):
+            raise RuntimeError("อัปเดตตัวส่งออก SPZ ด้วย scripts/setup_mlx.sh ก่อนเริ่มงาน")
+        pack.sh1_bits = pack.sh_rest_bits = 8
+    return pack
+
+
+def export_spz(ply_path: Path, output: Path, count: int, *, precise=False):
     import spz
 
     unpack = spz.UnpackOptions()
     unpack.to_coord = spz.RDF
-    pack = spz.PackOptions()
-    pack.from_coord = spz.RDF
+    pack = packing_options(precise)
     cloud = spz.load_splat_from_ply(str(ply_path), unpack)
     temporary = output.with_suffix(".tmp")
     if cloud.num_points != count or not spz.save_spz(cloud, pack, str(temporary)):
@@ -145,19 +159,20 @@ def camera_shot(image, camera, dataset, output, focus, radius, fps, large, *, th
             "fov": float(np.degrees(2 * np.arctan(camera.height / (2 * k[1, 1]))))}
 
 
-def export_model(training: Path, summary: dict, output: Path, stem: str) -> dict:
+def export_model(training: Path, summary: dict, output: Path, stem: str, *, precise=False) -> dict:
     if summary["normalize_world_space"]:
         raise ValueError("Train in the original COLMAP coordinate system for camera alignment.")
     ply_path = output / f"{stem}.ply"
     count = export_ply(training / "trained_model_params.npz", ply_path)
     spz_path = output / f"{stem}.spz"
-    export_spz(ply_path, spz_path, count)
+    export_spz(ply_path, spz_path, count, precise=precise)
     print(f"Exported {count:,} Gaussian splats to {ply_path}")
     return {
         "id": f'{summary["height"]}p',
         "width": summary["width"],
         "height": summary["height"],
         "model": spz_path.name,
+        **({"spzSHBits": 8} if precise else {}),
         "download": ply_path.name,
         # SPZ stores RUB axes, while the camera poses use COLMAP's axes.
         "rotation": [1, 0, 0, 0],

@@ -1,4 +1,4 @@
-"""Suppress clothing colors surviving inside persistent 3D silhouettes on X4."""
+"""Remove strongly supported residual occluders from paired fisheye views."""
 
 from pathlib import Path
 
@@ -6,7 +6,6 @@ import cv2
 import mlx.core as mx
 import numpy as np
 import pycolmap
-from scipy.spatial import cKDTree
 
 from x4.stereo_seeds import capture
 
@@ -56,7 +55,7 @@ def training_pairs(raw, times):
 
 
 def remove_residuals(work, model, times):
-    """Interpolate only a small, strongly supported subset after fitting."""
+    """Only remove points. Never copy colours from neighbours."""
     from refine_room import FIELDS, model_from
 
     models = [
@@ -65,12 +64,12 @@ def remove_residuals(work, model, times):
         if (d / "images.bin").is_file()
     ]
     if not models or not (work / "moving").is_dir():
-        return model, 0
+        return model, np.empty(0, dtype=np.int64)
     raw = max(models, key=lambda m: m.num_reg_frames())
     pairs = training_pairs(raw, times)
     n = len(pairs)
     if n < 16:
-        return model, 0
+        return model, np.empty(0, dtype=np.int64)
     masks, fixed = {}, {}
     for lens in "ab":
         for pair in pairs:
@@ -78,7 +77,7 @@ def remove_residuals(work, model, times):
             path = work / "moving" / lens / f"{t:04}.png"
             mask = cv2.imread(str(path), 0)
             if mask is None:
-                return model, 0
+                return model, np.empty(0, dtype=np.int64)
             masks[lens, t] = mask
         # Exclude the operator, who stays fixed relative to the lens.
         counts = sum(
@@ -89,11 +88,10 @@ def remove_residuals(work, model, times):
     xyz = model.means[0]
     size = len(xyz)
     rgb = model.features_dc[0] * 0.2820947918 + 0.5
-    core, support, masked = [mx.zeros(size, mx.int32) for _ in range(3)]
+    core, support = [mx.zeros(size, mx.int32) for _ in range(2)]
     rays = mx.zeros((size, 3))
-    vertical = []
     for pair in pairs:
-        hit, seen, inside = [mx.zeros(size, mx.bool_) for _ in range(3)]
+        hit, seen = [mx.zeros(size, mx.bool_) for _ in range(2)]
         for lens, im in pair.items():
             cam = raw.cameras[im.camera_id]
             mask = masks[lens, capture(im.name)]
@@ -106,7 +104,7 @@ def remove_residuals(work, model, times):
                 or photo is None
                 or photo.shape[:2] != mask.shape
             ):
-                return model, 0
+                return model, np.empty(0, dtype=np.int64)
             k = cam.params.copy()
             k[:4] *= mask.shape[0] / cam.width
             interior = cv2.erode(mask, np.ones((9, 9), np.uint8))
@@ -123,47 +121,18 @@ def remove_residuals(work, model, times):
             )
             delta = mx.mean(mx.abs(rgb - pixel[:, :3] / 255.0), axis=1)
             hit |= valid & (pixel[:, 3] == 2)
-            inside |= valid & (pixel[:, 3] > 0)
             seen |= valid & (pixel[:, 3] == 0) & (delta < 0.08)
-        vertical.append(pair["a"].cam_from_world().rotation.matrix()[1])
         # Treat the two physical lenses as a single observation at the rig center.
         center = (pair["a"].projection_center() + pair["b"].projection_center()) * 0.5
         eye = mx.array(center, mx.float32)
         core, rays = accumulate(xyz, eye, hit, core, rays)
-        support, masked = support + seen, masked + inside
-        mx.eval(core, rays, support, masked)
+        support = support + seen
+        mx.eval(core, rays, support)
     support = np.asarray(support)
     hit = candidates(np.asarray(core), np.asarray(rays), support, n)
     count = int(hit.sum())
     if not count or count > min(size * 0.02, 10000):
-        return model, 0
-    up = np.mean(vertical, axis=0)
-    if np.linalg.norm(up) < 0.8:
-        return model, 0
-    up /= np.linalg.norm(up)
-    pos = np.asarray(xyz)
-    # Prefer opaque neighbors at the same elevation outside the silhouette.
-    coords = pos + 3 * (pos @ up)[:, None] * up
-    donors = np.flatnonzero(
-        (~hit)
-        & (np.asarray(model.opacity_logits[0]) > 0)
-        & ((np.asarray(masked) < n / 10) | (support > n / 6))
-    )
-    if len(donors) < 128:
-        return model, 0
-    dist, indices = cKDTree(coords[donors]).query(coords[hit], k=128)
-    eyes = np.array([pair["a"].projection_center() for pair in pairs])
-    span = np.median(np.linalg.norm(eyes - np.median(eyes, axis=0), axis=1))
-    close = dist[:, -1] < span * 0.5
-    affected = np.flatnonzero(hit)[close]
-    if not len(affected):
-        return model, 0
-    arrays = [getattr(model, key) for key in FIELDS]
-    color = np.median(np.asarray(arrays[3][0])[donors[indices[close]]], axis=1)
-    idx = mx.array(affected.astype(np.int32))
-    for field in (3, 4, 5):
-        arrays[field] = mx.array(arrays[field])
-    arrays[3][0, idx] = mx.array(color)
-    arrays[4][0, idx] = 0
-    arrays[5][0, idx] -= 0.5
-    return model_from(arrays), int(len(affected))
+        return model, np.empty(0, dtype=np.int64)
+    return model_from(
+        [np.asarray(getattr(model, field))[:, ~hit] for field in FIELDS]
+    ), np.flatnonzero(hit)

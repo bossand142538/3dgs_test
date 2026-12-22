@@ -25,8 +25,19 @@ def inputs(folder):
     return proof["sourceSHA256"], metadata["camera"], work / model, work / split
 
 
-def compare_jobs(previous, current, output):
-    """Use the current job's resolution and stereo audit with a common set of held-out views."""
+def compare_jobs(
+    previous,
+    current,
+    output,
+    grid="current",
+    labels=None,
+    opacity_audit=False,
+    review=False,
+    boundary_review=False,
+):
+    """Compare on a common grid. The stereo audit always comes from the current job."""
+    if grid not in ("current", "previous", "observations"):
+        raise ValueError("Unknown evaluation grid")
     if output.exists() or any(
         output.resolve().is_relative_to(folder.resolve()) for folder in (previous, current)
     ):
@@ -35,7 +46,14 @@ def compare_jobs(previous, current, output):
     source, camera, after, split = inputs(current)
     if prior_source != source or prior_camera != camera:
         raise ValueError("Both jobs must start from the same source and camera type")
-    data = json.loads(split.read_text())
+    data = json.loads((old_split if grid == "previous" else split).read_text())
+    # Use the current run's actual colour targets. A larger render of the
+    # small registration JPEG cannot test recovery of fine sensor detail.
+    observations = None
+    if grid != "previous" and data.get("observationManifest"):
+        observations = current / "reconstruction/observations"
+    elif grid == "observations":
+        raise ValueError("This job did not record original exposure observations")
     compare(
         current / "reconstruction",
         split,
@@ -47,12 +65,38 @@ def compare_jobs(previous, current, output):
         images=False,
         baseline_work=previous / "reconstruction",
         baseline_split=old_split,
-        same_sensor=camera == "perspective",
+        same_sensor=camera in {"perspective", "x4"},
+        labels=labels,
+        opacity_audit=opacity_audit,
+        observations=observations,
     )
+    if review:
+        from inspection_views import inspection
+
+        inspection(previous / "reconstruction", current / "reconstruction", before, after, output)
+    if boundary_review:
+        from occlusion_review import review_boundaries
+
+        review_boundaries(
+            previous / "reconstruction", current / "reconstruction", before, after, output
+        )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("previous", "current", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--opacity-audit", action="store_true")
+    parser.add_argument(
+        "--boundary-review", action="store_true", help="Measure visible pixels inside coarse masks"
+    )
+    parser.add_argument(
+        "--review", action="store_true", help="Render matched views and a local review page"
+    )
+    parser.add_argument(
+        "--grid", choices=("previous", "current", "observations"), default="current"
+    )
+    parser.add_argument(
+        "--labels", type=Path, help="Also measure semantic regions on all held-out views"
+    )
     compare_jobs(**vars(parser.parse_args()))

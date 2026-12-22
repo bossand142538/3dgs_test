@@ -32,10 +32,12 @@ def file_record(path):
 
 
 def code_state():
+    from importlib import metadata
+
     paths = sorted(
         p
         for p in (ROOT / "scripts").rglob("*")
-        if p.suffix in {".py", ".sh", ".swift"} and "colab" not in p.parts
+        if p.suffix in {".py", ".sh", ".swift", ".html"} and "colab" not in p.parts
     )
     paths += [p for p in (ROOT / "web").iterdir() if p.suffix in {".js", ".html", ".css"}]
     paths += [ROOT / "web/public/mark.svg", ROOT / "web/package-lock.json"]
@@ -58,6 +60,13 @@ def code_state():
     files = {p.relative_to(ROOT).as_posix(): digest(p) for p in paths}
     if colmap.is_file():
         files["colmap-metal"] = digest(colmap)
+    # Releases with different SH encoders share the same Python package version.
+    try:
+        for lib in metadata.files("spz") or ():
+            if lib.suffix in {".so", ".pyd", ".dylib"}:
+                files[f"encoder/{lib.name}"] = digest(Path(lib.locate()))
+    except metadata.PackageNotFoundError:
+        pass
     packed = json.dumps(files, sort_keys=True, separators=(",", ":")).encode()
     try:
         commit = subprocess.check_output(
@@ -87,6 +96,9 @@ def start_run(job, source):
         "gsplat-core",
         "onnx",
         "protobuf",
+        "transformers",
+        "torch",
+        "safetensors",
     ):
         try:
             versions[name] = metadata.version(name)
@@ -185,7 +197,31 @@ def validate_offline(scene, meta, html):
             raise ValueError("Standalone thumbnail differs from the gallery")
 
 
-def match_checkpoint(cloud, checkpoint):
+def check_appearance(decoded, original):
+    """Bound SH quantization independently of the file digest and PLY order."""
+    import numpy as np
+
+    if not original.size:
+        return {}
+    if decoded.sh.size != original.size:
+        raise ValueError("Incorrect number of SPZ colour coefficients")
+    saved = decoded.sh.reshape(original.shape)
+    squared, outside = 0.0, 0
+    for i in range(0, len(original), 32768):
+        trained = original[i : i + 32768]
+        actual = saved[i : i + 32768]
+        # Coordinate reflection also reverses the signed range of some bands.
+        # Check the symmetric interior and include saturation in the total RMSE.
+        inside = np.abs(trained) <= 127 / 128
+        outside += int((~inside).sum())
+        error = np.abs(trained - actual)
+        if not np.isfinite(error).all() or np.any(inside & (error > 1 / 256 + 1e-7)):
+            raise ValueError("SPZ colour precision differs from the 8-bit export")
+        squared += float(np.sum(np.square(error), dtype=np.float64))
+    return dict(spzSHBits=8, shRMSE=(squared / original.size) ** 0.5, shOutsideRange=outside)
+
+
+def match_checkpoint(cloud, checkpoint, precise=None):
     """Compare every published parameter against the selected training state."""
     import numpy as np
 
@@ -218,11 +254,12 @@ def match_checkpoint(cloud, checkpoint):
         for channel in range(3):
             names = [f"f_rest_{channel * bands + i}" for i in range(bands)]
             compare(names, rest[:, :bands, channel])
+        appearance = check_appearance(precise, rest[:, :bands]) if precise is not None else {}
     if len(cloud.data.dtype.names) != checked + 3 or any(
         np.any(cloud[key]) for key in ("nx", "ny", "nz")
     ):
         raise ValueError("Unexpected PLY properties")
-    return checked
+    return checked, appearance
 
 
 def validate_geometry(scene, model, checkpoint):
@@ -246,10 +283,13 @@ def validate_geometry(scene, model, checkpoint):
         or not all(np.isfinite(cloud[name]).all() for name in cloud.data.dtype.names)
     ):
         raise ValueError("Invalid Gaussian export")
-    fields = match_checkpoint(cloud, checkpoint)
+    if model.get("spzSHBits") not in (None, 8):
+        raise ValueError("Unknown SPZ colour precision")
+    precise = model.get("spzSHBits") == 8
+    fields, appearance = match_checkpoint(cloud, checkpoint, packed if precise else None)
     with TemporaryDirectory() as tmp:
         check = Path(tmp) / "check.spz"
-        export_spz(ply, check, cloud.count)
+        export_spz(ply, check, cloud.count, precise=precise)
         if digest(spz_file) != digest(check):
             raise ValueError("Compressed scene differs from selected PLY")
     # SPZ rounds to 12 fractional bits. A much larger error indicates
@@ -263,6 +303,7 @@ def validate_geometry(scene, model, checkpoint):
         matchedParametersPerPoint=fields,
         spzMatches=True,
         maxPositionError=delta,
+        **appearance,
     )
 
 
@@ -333,6 +374,18 @@ def finish_run(folder, record):
     record["codeStable"] = final_code["sha256"] == record["code"]["sha256"]
     if not record["codeStable"]:
         record["codeAtFinish"] = final_code
+    from capture_proof import verify_inputs
+    from observation_manifest import verify_job
+    from observed_tracks import verify_tracks
+    from removal_proof import verify_removal
+
+    record["trainingInputs"] = verify_inputs(work)
+    verify_job(work, record["source"]["sha256"])
+    record["removal"] = verify_removal(work)
+    write_json(work / "removal-proof.json", record["removal"])
+    if measured := verify_tracks(work, inspection=work / "observation-proof.html"):
+        record["measuredEdges"] = measured
+        write_json(work / "occlusion-observations/proof.json", measured)
     meta = validate_scene(staging)
     chosen = json.loads((work / "selection.json").read_text())
     model = chosen["checkpoint"]
@@ -355,6 +408,10 @@ def finish_run(folder, record):
     (work / "quality-report.md").write_text(quality_report(work, record, meta))
     paths = [
         "quality-report.md",
+        "training-inputs.json",
+        "display.json",
+        "removal-proof.json",
+        "repaired/removed-indices.npy",
         "schedule.json",
         "sampling.json",
         "people.json",
@@ -378,6 +435,8 @@ def finish_run(folder, record):
     ]
     for name in [
         "registration.json",
+        "silhouette-review.json",
+        "loop-closure.json",
         "filtered-features.json",
         "training/trained_model_params.npz",
         "detail-seeds/trained_model_params.npz",
@@ -391,9 +450,20 @@ def finish_run(folder, record):
         "balanced-comparison/metrics.json",
         "captures.json",
         "sfm/calibrated-rig.json",
+        "sfm/factory-rig.json",
+        "sfm/lens-review.json",
         "distant.json",
         "distant-tracks.json",
         "detail-seeds/summary.json",
+        "detail-seeds/sky-evidence.npz",
+        "observations/summary.json",
+        "observations/manifest.json",
+        "source-review.html",
+        "observation-proof.html",
+        "occlusion-observations/views.json",
+        "occlusion-observations/tracks.npz",
+        "occlusion-observations/applied.npz",
+        "occlusion-observations/proof.json",
         "training/training_summary.json",
         "detail/training_summary.json",
     ]:
@@ -427,11 +497,43 @@ def verify(folder, original=None):
         raise ValueError("Missing asset or evidence records")
     if inventory(folder / "scene") != data["assets"]:
         raise ValueError("Published scene differs from the worker's output")
-    validate_scene(folder / "scene")
+    meta = validate_scene(folder / "scene")
     for path, expected in data["evidence"].items():
         f = work / path
         if not f.resolve().is_relative_to(work) or f.is_symlink() or file_record(f) != expected:
             raise ValueError(f"Changed job evidence: {path}")
+    if "display.json" in data["evidence"] or meta.get("automatic", {}).get("display"):
+        from display_sampling import verify_report
+
+        film = json.loads((folder / "scene/preview-camera.json").read_text())
+        settings = meta["automatic"]["display"]
+        if "display.json" not in data["evidence"] or film.get("display") != settings:
+            raise ValueError("Different display filter in the preview and viewer")
+        split = "detail/split.json" if "detail/split.json" in data["evidence"] else "training/split.json"
+        verify_report(work, json.loads((work / split).read_text()), settings)
+    if "trainingInputs" in data or "training-inputs.json" in data["evidence"]:
+        from capture_proof import verify_inputs
+
+        if data.get("trainingInputs") != verify_inputs(work):
+            raise ValueError("Unverified training inputs")
+    if "measuredEdges" in data or "occlusion-observations/proof.json" in data["evidence"]:
+        from observed_tracks import verify_tracks
+
+        result = verify_tracks(work)
+        if data.get("measuredEdges") != result or json.loads(
+            (work / "occlusion-observations/proof.json").read_text()
+        ) != result:
+            raise ValueError("Unverified observations at mask boundaries")
+    if "removal" in data or "removal-proof.json" in data["evidence"]:
+        from removal_proof import verify_removal
+
+        result = verify_removal(work)
+        if data.get("removal") != result or json.loads((work / "removal-proof.json").read_text()) != result:
+            raise ValueError("Unverified removal checkpoint")
+    if "observations/manifest.json" in data["evidence"]:
+        from observation_manifest import verify_job
+
+        verify_job(work, data["source"]["sha256"])
     return dict(
         source=name,
         assets=len(data["assets"]),
@@ -440,6 +542,9 @@ def verify(folder, original=None):
         exportChecks=data["exportChecks"],
         sourceSHA256=data["source"]["sha256"],
         codeSHA256=data["code"]["sha256"],
+        removal=data.get("removal"),
+        trainingInputs=data.get("trainingInputs"),
+        measuredEdges=data.get("measuredEdges"),
         matchesCurrentCode=code_state()["sha256"] == data["code"]["sha256"],
         verified=True,
     )

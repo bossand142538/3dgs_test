@@ -7,9 +7,11 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from lens_projection import recorded_side
 
 ROOT = Path(sys.argv[1])
 SIZE = 1600
+side = recorded_side(ROOT)
 cv2.setNumThreads(1)
 
 # Before segmentation the valid lens circle is identical for all frames.
@@ -24,7 +26,7 @@ for sub in ("images", "masks"):
 def prepare(path):
     lens = path.parent.name
     name = f"frame_{int(path.stem):05d}.jpg"
-    raw = cv2.imread(str(path), cv2.IMREAD_REDUCED_COLOR_2)
+    raw = cv2.imread(str(path), cv2.IMREAD_REDUCED_COLOR_2 if side >= 2 * SIZE else cv2.IMREAD_COLOR)
     if raw is None:
         raise ValueError(f"Cannot decode {path}")
     small = cv2.resize(raw, (SIZE, SIZE), interpolation=cv2.INTER_AREA)

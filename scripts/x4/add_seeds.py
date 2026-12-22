@@ -70,7 +70,7 @@ def training_colors(data, scene, training):
     return {"sparseInput": n, "sparse": int(keep.sum()), "unsupportedTracks": int((~keep).sum())}
 
 
-def build(work, background=True):
+def build(work, background=True, *, measure_edges=False):
     base = work / "colmap"
     data = work / "colmap-stereo"
     if data.exists():
@@ -90,7 +90,16 @@ def build(work, background=True):
         frame, volumes, _ = locate(work, stats)
     data.mkdir(parents=True)
     (data / "images").symlink_to(base / "images", target_is_directory=True)
-    extended = training_masks(base, data / "masks", scene, held, frame, volumes)
+    approved = None
+    observed = np.empty((0, 16))
+    local = None
+    if measure_edges and volumes:
+        from x4.occlusion_evidence import prepare
+
+        approved, observed, local = prepare(work, frame, volumes, held)
+    extended, recovered, pixels = training_masks(
+        base, data / "masks", scene, held, frame, volumes, approved=approved
+    )
     training = sorted(
         [im for im in views if capture(im.name) not in held], key=lambda im: (capture(im.name), im.name)
     )
@@ -120,6 +129,22 @@ def build(work, background=True):
         for p, c in zip(xyz[keep], rgb[keep], strict=True):
             scene.add_point3D(p, pc.Track(), c)
         report["added"] = int(keep.sum())
+    if local is not None:
+        track_ids = np.empty(0, dtype=np.int64)
+        scene_ids = []
+        if len(observed):
+            # Keep the measured XYZ and reference RGB together. Discard
+            # duplicates, never turn a gap into a synthetic surface.
+            cloud = np.stack([p.xyz for p in scene.points3D.values()])
+            dist = cKDTree(cloud).query(observed[:, :3])[0]
+            keep = dist > 0.003 * frame.height
+            track_ids = np.flatnonzero(keep)
+            for row in observed[keep]:
+                scene_ids.append(scene.add_point3D(row[:3], pc.Track(), row[3:6].astype("u1")))
+        with (work / "occlusion-observations/applied.npz").open("xb") as stream:
+            np.savez(stream, rows=track_ids, points=np.asarray(scene_ids, dtype=np.uint64))
+        local.update(added=len(scene_ids), releasedViews=recovered, releasedPixels=pixels)
+        report["observedEdges"] = local
     if background:
         shell = sky_shell(data, scene, training, pts)
         if shell is not None:
@@ -135,4 +160,4 @@ def build(work, background=True):
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]).resolve())
+    build(Path(sys.argv[1]).resolve(), measure_edges="--measure-edges" in sys.argv[2:])

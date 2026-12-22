@@ -10,7 +10,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from x4.trajectory import growth_range, haze_mask, scale_growth
+from x4.trajectory import growth_range, haze_mask, scale_growth, limit_veil
 
 
 class GrowthTest(unittest.TestCase):
@@ -70,3 +70,16 @@ class TrajectoryTests(unittest.TestCase):
     def test_skip_if_too_many_points_would_change(self):
         self.xyz[10:80, 2] = 0.32
         self.assertFalse(self.mask().any())
+
+    def test_projected_mass_cap_protects_observed_or_tiny_surfaces(self):
+        centers = np.r_[self.centers, [[-1, 0, 0], [-2, 0, 0]]]
+        self.sigma[4:] = 0.01
+        for scale in (0.05, 1, 70):
+            geometry = (centers * scale, scale, self.evidence * scale)
+            logits, count = limit_veil(self.xyz * scale, self.sigma * scale, self.logits, geometry)
+            self.assertEqual(count, 1)
+            self.assertLess(logits[0, 0], self.logits[0, 0])
+            np.testing.assert_array_equal(logits[:, 1:], self.logits[:, 1:])
+            _, changes = limit_veil(self.xyz * scale, self.sigma * scale, logits, geometry)
+            self.assertEqual(changes, 0)
+        self.assertEqual(limit_veil(self.xyz, self.sigma, self.logits, None)[1], 0)

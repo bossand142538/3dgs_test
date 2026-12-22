@@ -3,6 +3,7 @@ import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { Color, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createViewTextures } from "./view-textures.js";
+import { displayKernel, trainedProjection } from "./display-sampling.js";
 
 const byId = (id) => document.getElementById(id);
 const viewport = byId("viewport");
@@ -52,7 +53,7 @@ function timestamp(seconds) {
 
 function showStats(meta) {
   const { video, stats } = meta;
-  const title = meta.title || "เก้าอี้สำนักงาน";
+  const title = meta.title || "ฉาก 3 มิติ";
   document.title = `${title} · Splat Studio`;
   byId("scene-title").textContent = title;
   byId("scene-title").title = title;
@@ -179,12 +180,12 @@ async function start() {
   const sceneBackground = new Color("#232322");
   const isolatedBackground = new Color("#888d81");
   renderer.setClearColor(sceneBackground, 1);
-  renderer.domElement.setAttribute("aria-label", `โมเดล 3 มิติแบบโต้ตอบ · ${meta.title || "เก้าอี้สำนักงาน"}`);
+  renderer.domElement.setAttribute("aria-label", `โมเดล 3 มิติแบบโต้ตอบ · ${meta.title || "ฉาก 3 มิติ"}`);
   renderer.domElement.hidden = true;
   viewport.prepend(renderer.domElement);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(55, 1, meta.radius * 0.006, meta.radius * 50);
+  const camera = new PerspectiveCamera(55, 1, meta.radius * 0.006, Math.max(meta.radius * 50, meta.farClip || 0));
   camera.up.fromArray(meta.up);
   camera.position.fromArray(initialShot.position);
   const focus = new Vector3().fromArray(meta.focus);
@@ -204,9 +205,9 @@ async function start() {
   let currentShot = initialShot;
   let previousTime = 0;
   const textureInput = byId("view-textures");
-  const textures = meta.viewTextures && createViewTextures(asset(meta.viewTextures), requestRender, () => {
+  const textures = !meta.automatic && meta.viewTextures ? createViewTextures(asset(meta.viewTextures), requestRender, () => {
     byId("texture-error").hidden = false;
-  });
+  }) : null;
   textureInput.onchange = () => textures?.setEnabled(textureInput.checked);
   function requestRender() {
     if (!ready || pending) return;
@@ -223,7 +224,10 @@ async function start() {
   }
 
   const walk = walkControls(renderer.domElement,camera,controls,meta,requestRender,() => select(),() => spin(false));
-  const spark = new SparkRenderer({ renderer, onDirty: requestRender, accumExtSplats: true });
+  const spark = new SparkRenderer({
+    renderer, onDirty: requestRender, accumExtSplats: true,
+    ...(meta.automatic?.display ? trainedProjection : {}),
+  });
   scene.add(spark);
 
   function select(name) {
@@ -281,6 +285,10 @@ async function start() {
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     }
     renderer.setSize(w, h, false);
+    if (meta.automatic?.display) {
+      const {width, height} = renderer.domElement;
+      Object.assign(spark, displayKernel(meta.automatic.display, camera.projectionMatrix.elements, width, height));
+    }
     requestRender();
   }
 

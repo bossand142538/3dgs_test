@@ -98,7 +98,8 @@ function updateCard(card, job) {
   const automatic = Boolean(job.automatic?.hasReport);
   card.dataset.recorded = String(automatic);
   const stage = card.querySelector(".stage");
-  stage.textContent = done ? (automatic ? "อัตโนมัติ" : "งานเดิม") : (labels[job.stage] || job.stage);
+  const publishedLabel = job.trial ? "รุ่นทดลอง" : automatic ? "อัตโนมัติ" : "งานเดิม";
+  stage.textContent = done ? publishedLabel : (labels[job.stage] || job.stage);
   const link = card.querySelector(".launch");
   const label = done ? "เปิด 3D" : "ดูพรีวิว";
   link.hidden = !done && !job.live;
@@ -135,13 +136,18 @@ function renderDetails() {
   const auto = job.automatic;
   const entries = [
     ["สถานะ", labels[job.stage] || job.stage],
+    ["รุ่นทดลอง", job.trial && "ส่งออกจากโมเดลที่เทรนไว้ ยังไม่ได้ทดสอบระบบใหม่ครบทุกขั้นตอน"],
     ["สร้างเมื่อ", new Date(job.created).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })],
     ["ขนาดวิดีโอ", sizeText(job.size)],
-    ["คุณภาพ", { preview: "พรีวิว", surface: "ปรับผิว", detail: "ละเอียด" }[job.mode]],
+    ["คุณภาพ", { preview: "พรีวิว", surface: "ปรับผิว", detail: "ละเอียด", ultra: "ความละเอียดสูง" }[job.mode]],
     ["ความถี่ที่ขอ", job.frameRate && `${job.frameRate} ${sampling}/วินาที`],
     ["จำนวนภาพ", job.frameCount && `${job.frameCount} ${sampling}`],
-    ["ความละเอียดด้านยาว", job.resolution && `${job.resolution} px`],
-    ["ที่มาของฉาก", job.stage === "done" && (auto?.hasReport ? "ระบบสร้างอัตโนมัติ ใช้เฉพาะภาพจากโมเดล" : "ไม่มีรายงานยืนยันขั้นตอนอัตโนมัติ")],
+    [/\.insv$/i.test(job.name) ? "ความละเอียดต่อมุม" : "ด้านยาวที่ขอ", job.resolution && `${job.resolution} px`],
+    ["เทรนจริง", auto?.grid && `${auto.grid.join(" × ")} px${/\.insv$/i.test(job.name) ? " ต่อมุม" : ""}`],
+    ["ตรวจเวลาตรงกับต้นฉบับ", auto?.verifiedViews > 0 && `${auto.verifiedViews.toLocaleString("th-TH")} ภาพ`],
+    ["ที่มาของพรีวิว", job.stage === "done" && (auto?.hasReport || job.trial ? "ระบบเรนเดอร์จากฉากสามมิติโดยตรง" : "ไม่มีรายงานยืนยันขั้นตอนอัตโนมัติ")],
+    ["บริเวณที่ถูกบัง", auto?.removeOnly && "ใช้หลักฐานจากคลิปนี้เท่านั้น ส่วนที่มองไม่เห็นอาจเหลือช่องว่าง"],
+    ["สีตามมุมมองใน SPZ", auto?.shBits && `${auto.shBits} บิตต่อสัมประสิทธิ์ ตรวจเทียบกับโมเดลแล้ว`],
     ["โค้ดเมื่อเริ่มและจบ", auto && (auto.codeStable ? "ตรงกัน" : "ตรวจสอบรายงาน")],
     ["รุ่นโค้ดเมื่อเริ่ม", auto?.revision],
     ["จัดตำแหน่งกล้อง", auto && job.timings && `${job.timings.registered} จาก ${job.timings.sampled} ${sampling}`],
@@ -150,9 +156,15 @@ function renderDetails() {
     ["คุณภาพมุมทดสอบ", auto?.testViews && `${auto.psnr.toFixed(2)} dB PSNR · ${auto.ssim.toFixed(3)} SSIM (${auto.testViews} มุม)`],
     ["ผิวใกล้เกินไป", Number.isFinite(auto?.near) && `${auto.near.toFixed(2)}%`],
     ["ผิวไกลเกินไปหรือขาด", Number.isFinite(auto?.far) && `${auto.far.toFixed(2)}%`],
-    ["เติมพื้นจากหลายมุม", Number.isFinite(auto?.fromViews) && `${auto.fromViews.toLocaleString("th-TH")} จุด`],
-    ["ประมาณผิวที่ถูกบัง", Number.isFinite(auto?.floor) && `พื้น ${auto.floor.toLocaleString("th-TH")} จุด · ผิวอื่น ${auto.surfaces.toLocaleString("th-TH")} จุด`],
+    ["เติมพื้นจากหลายมุม", auto?.fromViews > 0 && `${auto.fromViews.toLocaleString("th-TH")} จุด`],
+    ["ประมาณผิวที่ถูกบัง", (auto?.floor > 0 || auto?.surfaces > 0) && `พื้น ${auto.floor.toLocaleString("th-TH")} จุด · ผิวอื่น ${auto.surfaces.toLocaleString("th-TH")} จุด`],
     ["เติมช่องโปร่งด้านหลัง", auto?.background > 0 && `${auto.background.toLocaleString("th-TH")} จุด`],
+    ["ตรวจไฟล์ก่อนและหลังเทรน", auto?.verifiedInputs > 0 && `ตรงกัน ${auto.verifiedInputs.toLocaleString("th-TH")} ไฟล์`],
+    ["ขั้นกรองคน", auto?.removeOnly && "ลบจุดเท่านั้น ตรวจค่าจุดที่เหลือแล้วตรงกันทุกบิต"],
+    ["ขอบวัตถุข้างคน", auto?.measuredEdges > 0 && `${auto.measuredEdges.toLocaleString("th-TH")} จุดจากภาพจริงอย่างน้อย 3 จังหวะต่อจุด`],
+    ["เก็บพิกเซลที่กรอบเดิมบัง", auto?.measuredPixels > 0 && `${auto.measuredPixels.toLocaleString("th-TH")} พิกเซล รวมมุมซ้อน`],
+    ["ท้องฟ้าระยะไกล", auto?.sky > 0 && `${auto.sky.toLocaleString("th-TH")} จุดตั้งต้น`],
+    ["จับคู่ฉากไกล", auto?.distant > 0 && `${auto.distant.toLocaleString("th-TH")} จุดตั้งต้น`],
     ["เตรียมภาพและความลึก", elapsed(job.timings?.prepareSeconds)],
     ["เทรนโมเดล", elapsed(job.timings?.trainingSeconds)],
     ["ปรับผิวและตรวจผล", elapsed(job.timings?.refinementAndEvaluationSeconds)],
@@ -172,6 +184,15 @@ function renderDetails() {
   report.hidden = !auto?.hasReport;
   if (!report.hidden) report.href = `/api/jobs/${encodeURIComponent(job.id)}/report`;
   else report.removeAttribute("href");
+  for (const [id, path, available] of [
+    ["source-review", "source-review", auto?.hasSourceReview],
+    ["observation-proof", "observations", auto?.hasObservations],
+  ]) {
+    const link = el(id);
+    link.hidden = !available;
+    if (available) link.href = `/api/jobs/${encodeURIComponent(job.id)}/${path}`;
+    else link.removeAttribute("href");
+  }
   const link = el("browse");
   link.href = cards.get(job.id).querySelector(".launch").href;
   link.textContent = job.stage === "done" ? "เปิดฉาก" : "ดูพรีวิว";

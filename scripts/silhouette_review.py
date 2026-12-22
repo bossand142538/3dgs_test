@@ -1,0 +1,97 @@
+"""Cross-check broad Vision exclusions before propagating them to adjacent views.
+
+This stage only removes a false mask. Recovered pixels are still taken from the
+original photograph. Tiny detections, incomplete evidence and any independent
+human evidence retain the exclusion. No scene or object labels enter the rule.
+"""
+
+import json
+import subprocess
+
+import cv2
+import numpy as np
+
+MIN_AREA = 0.022
+
+
+def review_components(mask, person, other):
+    if person.shape != mask.shape or other.shape != mask.shape:
+        raise ValueError("Misaligned semantic evidence")
+    if any(not np.isfinite(p).all() or p.min() < 0 or p.max() > 1 for p in (person, other)):
+        raise ValueError("Invalid semantic evidence")
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    output = mask.copy()
+    evidence = []
+    for i in range(1, count):
+        x, y, w, h, area = map(int, stats[i])
+        if area < MIN_AREA * mask.size:
+            continue
+        region = labels == i
+        near = cv2.dilate(region.astype("u1"), np.ones((13, 13), "u1")) != 0
+        peak = float(person[near].max())
+        support = float((other[region] > 0.42).mean())
+        border = x == 0 or y == 0 or x + w == mask.shape[1] or y + h == mask.shape[0]
+        # A truncated person can be missed by a full-frame model. Require
+        # stronger positive evidence for another category near the boundary.
+        released = peak < (0.035 if border else 0.09) and support >= (0.83 if border else 0.65)
+        if released:
+            output[region] = 0
+        evidence.append(
+            dict(area=area, personPeak=peak, otherSupport=support, border=border, released=released)
+        )
+    return output, evidence
+
+
+def review_masks(work, photos, masks):
+    from person_detector import detector, detections, SHA256
+    from person_edges import semantic_masks, REVISION
+    from preview_audit import samples
+
+    if len(photos) != len(masks) or len({photo.name for photo in photos}) != len(photos):
+        raise ValueError("Missing or duplicated mask inputs")
+    indices = [i for i, m in enumerate(masks) if cv2.countNonZero(m) >= MIN_AREA * m.size]
+    summary = dict(candidates=len(indices), checked=0, protected=0, releasedViews=0, regions={})
+    if indices:
+        try:
+            run, engine = detector()
+        except OSError:
+            summary["skipped"] = "secondary detector unavailable"
+        else:
+            summary.update(engine=engine, detectorSHA256=SHA256, modelRevision=REVISION)
+            queries = []
+            for i in indices:
+                image = cv2.imread(str(photos[i]))
+                if image is None:
+                    raise FileNotFoundError(photos[i])
+                batch, layout = samples(image, True)
+                if detections(run(batch), layout, threshold=0.14):
+                    summary["protected"] += 1
+                else:
+                    queries.append((i, photos[i]))
+            pending = {}
+            try:
+                for (i, _, person, other), (expected, _) in zip(
+                    semantic_masks(queries) if queries else (), queries, strict=True
+                ):
+                    if i != expected:
+                        raise ValueError("Out-of-order semantic mask")
+                    mask = masks[i]
+                    size = mask.shape[::-1]
+                    result, evidence = review_components(
+                        mask, cv2.resize(person, size), cv2.resize(other, size)
+                    )
+                    summary["checked"] += 1
+                    summary["regions"][photos[i].name] = evidence
+                    if any(row["released"] for row in evidence):
+                        pending[i] = result
+            except (ImportError, OSError, subprocess.CalledProcessError) as exc:
+                # Without both independent checks the original exclusions win.
+                summary.update(skipped=type(exc).__name__, checked=0, regions={})
+            else:
+                for i, result in pending.items():
+                    masks[i] = result
+                summary["releasedViews"] = len(pending)
+    (work / "silhouette-review.json").write_text(
+        json.dumps(summary, indent=2, allow_nan=False) + "\n"
+    )
+    return summary

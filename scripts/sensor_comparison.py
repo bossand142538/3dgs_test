@@ -1,4 +1,4 @@
-"""Compare two recalibrations on the same original perspective video frames."""
+"""Compare two calibrations on the same exposures from one physical sensor."""
 
 import json
 
@@ -42,8 +42,11 @@ def coordinates(lens, k, size, target_lens=None, target_k=None):
 class SensorComparison:
     """Use the intersection of both masks. No resampling of production outputs on disk."""
 
-    def __init__(self, previous, current, size, stereo_size):
+    z_ratio = None
+
+    def __init__(self, previous, current, size, stereo_size, *, observations=None):
         self.roots = {"baseline": previous[0], "enhanced": current[0]}
+        self.observations = observations
         self.size = size
         self.color = {}
         self.depth = {}
@@ -53,7 +56,13 @@ class SensorComparison:
             camera = raw_camera(root)
             if (camera.width, camera.height) != (target.width, target.height):
                 raise ValueError("Raw sensor dimensions differ")
-            self.color[label] = coordinates(camera, intrinsic, size)
+            # A directly decoded reference has already been rectified onto the
+            # current camera grid. Map the earlier calibration onto these rays.
+            self.color[label] = (
+                coordinates(camera, intrinsic, size, target, current[1])
+                if observations
+                else coordinates(camera, intrinsic, size)
+            )
             self.depth[label] = coordinates(camera, intrinsic, stereo_size, target, k)
 
     def target(self, name):
@@ -62,7 +71,11 @@ class SensorComparison:
         left, right = [folder / "frames" / name for folder in self.roots.values()]
         if left.read_bytes() != right.read_bytes():
             raise ValueError(f"Sensor exposure differs for {name}")
-        ref = image_rgb(right, *self.size)
+        photo = self.observations / "images" / name if self.observations else right
+        return self.common_pixels(name, photo)
+
+    def common_pixels(self, name, photo):
+        ref = image_rgb(photo, *self.size)
         color_masks = []
         depth_masks = []
         for label, root in self.roots.items():
@@ -78,3 +91,103 @@ class SensorComparison:
     def project(self, label, pixels, depth=False):
         uv = (self.depth if depth else self.color)[label]
         return cv2.remap(np.asarray(pixels), uv, None, cv2.INTER_LINEAR)
+
+
+def rig_coordinates(current, earlier, current_k, earlier_k, size, rotation):
+    """Map current virtual pixels through the same raw fisheye sensor to an earlier fit.
+
+    Use angular radii for inversion. A pinhole intermediary would lose the
+    outer part of a fisheye sensor beyond 90 degrees.
+    """
+    w, h = size
+    result = np.empty((h, w, 2), "f4")
+    ratio = np.ones((h, w), "f4")
+    new, old = np.asarray(current), np.asarray(earlier)
+    angles = np.linspace(0.0, np.deg2rad(96), 16385)
+
+    def radial(theta, params):
+        return theta * np.polynomial.polynomial.polyval(theta**2, np.r_[1, params[4:]])
+
+    reference = radial(angles, old)
+    if np.min(np.diff(reference)) <= 0:
+        raise ValueError("Non-monotonic fisheye calibration")
+    world = rotation @ np.linalg.inv(current_k)
+    for start in range(0, h, 80):
+        y, x = np.mgrid[start : min(h, start + 80), :w]
+        rays = np.stack([x + 0.5, y + 0.5, np.ones_like(x)], axis=-1) @ world.T
+        norm = np.linalg.norm(rays[..., :2], axis=-1)
+        theta = np.arctan2(norm, rays[..., 2])
+        gain = radial(theta, new) / np.maximum(norm, 1e-12)
+        raw = rays[..., :2] * gain[..., None] * new[:2] + new[2:4]
+        xy = (raw - old[2:4]) / old[:2]
+        r = np.linalg.norm(xy, axis=-1)
+        original = np.interp(r, reference, angles)
+        s = np.sin(original) / np.maximum(r, 1e-12)
+        old_ray = np.dstack([s[..., None] * xy, np.cos(original)]) @ rotation
+        projected = old_ray @ earlier_k.T
+        valid = (theta < np.deg2rad(93.5)) & (original < np.deg2rad(93.5)) & (old_ray[..., 2] > 0)
+        z = np.maximum(projected[..., 2], 1e-8)
+        part = slice(start, start + len(y))
+        result[part] = np.where(valid[..., None], projected[..., :2] / z[..., None] - 0.5, -5)
+        # A measured radial distance has a different optical-axis Z for each fit.
+        ratio[part] = np.where(valid, z * np.linalg.norm(rays, axis=-1), 1.0)
+    if not np.isfinite(result).all() or not np.isfinite(ratio).all():
+        raise ValueError("Invalid calibrated fisheye mapping")
+    return result, ratio
+
+
+class RigComparison(SensorComparison):
+    """Evaluate the two calibrated virtual views on common raw lens pixels."""
+
+    def __init__(self, previous, current, size, stereo_size, *, observations=None):
+        self.roots = {"baseline": previous[0], "enhanced": current[0]}
+        self.earlier, self.current = previous[1], current[1]
+        self.observations = observations
+        self.size, self.stereo = size, stereo_size
+        self.heading = None
+        self.lenses = {}
+        for label, root in self.roots.items():
+            source = json.loads((root / "sfm/calibrated-rig.json").read_text())
+            self.lenses[label] = {
+                c["image_prefix"].rstrip("/"): c["camera_params"] for c in source[0]["cameras"]
+            }
+        self.color, self.depth = {}, {}
+        for maps, (w, h) in ((self.color, size), (self.depth, stereo_size)):
+            y, x = np.mgrid[:h, :w].astype("f4")
+            maps["enhanced"] = (np.stack([x, y], axis=-1) + 0.5) * np.float32(
+                [size[0] / w, size[1] / h]
+            ) - 0.5
+
+    def target(self, name):
+        from x4.lens_projection import ROTS
+        from x4.stereo_seeds import capture
+
+        heading = name.split("/")[0]
+        lens, direction = heading.split("_")
+        if heading != self.heading:
+            left = self.lenses["baseline"][lens]
+            right = self.lenses["enhanced"][lens]
+            for maps, size in ((self.color, self.size), (self.depth, self.stereo)):
+                k = self.current * np.array(
+                    [[size[0] / self.size[0]], [size[1] / self.size[1]], [1.0]]
+                )
+                maps["baseline"], ratio = rig_coordinates(
+                    right, left, k, self.earlier, size, ROTS[direction]
+                )
+            self.z_ratio = ratio
+            self.heading = heading
+        left, right = [
+            root / "raw" / lens / f"{capture(name):04d}.jpg" for root in self.roots.values()
+        ]
+        if left.read_bytes() != right.read_bytes():
+            raise ValueError(f"Fisheye sensor exposure differs for {name}")
+        space = self.observations or self.roots["enhanced"] / "colmap"
+        return self.common_pixels(name, space / "images" / name)
+
+    def project(self, label, pixels, depth=False):
+        if not depth and label == "enhanced":
+            return np.asarray(pixels)
+        if not depth:
+            return cv2.remap(np.asarray(pixels), self.color[label], None, cv2.INTER_CUBIC)
+        inverse = super().project(label, pixels, True)
+        return inverse * self.z_ratio if label == "baseline" else inverse

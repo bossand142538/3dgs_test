@@ -25,7 +25,7 @@ def audit_views(images, split, people):
             groups.setdefault(parent, []).append(name)
     for parent, rows in groups.items():
 
-        def coverage(n):
+        def coverage(n, parent=parent):
             key = f"{parent[0]}/{Path(n).name}" if parent != "." else n
             return people.get(key, 0)
 
@@ -70,6 +70,8 @@ def run_audit(work, checkpoint, output):
     people = json.loads((work / "people.json").read_text())
     names = audit_views(images, saved, people)
     views = [images[n] for n in names]
+    spec = work / "display.json"
+    display = json.loads(spec.read_text())["settings"] if spec.is_file() else None
     with TemporaryDirectory(dir=work, prefix="checks-") as directory:
         temp = Path(directory)
         detector = temp / "audit"
@@ -78,7 +80,8 @@ def run_audit(work, checkpoint, output):
         )
         paths = []
         sheet = Image.new("RGB", (4 * 288, ((len(views) + 3) // 4) * 216), "#181b20")
-        for i, photo in enumerate(render_thumbnails(checkpoint, scene, views, side=960)):
+        thumbnails = render_thumbnails(checkpoint, scene, views, side=960, display=display)
+        for i, photo in enumerate(thumbnails):
             path = temp / f"view-{i}.png"
             photo.save(path, compress_level=1)
             paths.extend([data / "images" / names[i], path])

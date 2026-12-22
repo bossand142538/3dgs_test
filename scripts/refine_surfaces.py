@@ -1,4 +1,4 @@
-"""Refine a Studio checkpoint with stereo evidence and bounded planar completion."""
+"""Fit existing splats to training photographs and measured stereo evidence."""
 import argparse
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +13,6 @@ import mlx.core as mx
 from mlx.optimizers import Adam
 import numpy as np
 
-from complete_surfaces import place_surface_seeds
 from refine_room import (FIELDS, FILE_FIELDS, load_colmap_scene, model_from, normalize_quats,
                          read_targets, save_model_parameters_npz, training_loss)
 from surface_evidence import build_depth, free_space_mask, verify_training_evidence
@@ -33,10 +32,10 @@ def prefetch_rgba(cameras, order, size, reader, lookahead=3):
             yield camera, frame.result()
 
 
-def refinement_targets(train, order, size, depth_dir, depth_names, rgba_reader):
+def refinement_targets(train, order, size, depth_dir, depth_names, rgba_reader, distribution=False):
     if rgba_reader is not None:
         for camera, rgba in prefetch_rgba(train, order, size, rgba_reader):
-            yield read_targets([camera], size, depth_dir, depth_names, rgba_frames=[rgba])[0]
+            yield read_targets([camera], size, depth_dir, depth_names, rgba_frames=[rgba], distribution=distribution)[0]
         return
 
     @lru_cache(maxsize=max(1, (384 * 1024**2) // (size[0] * size[1] * 4)))
@@ -49,7 +48,8 @@ def refinement_targets(train, order, size, depth_dir, depth_names, rgba_reader):
 
 def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale, rgb_only,
         preview_phase="surface", step_offset=0, *, rgba_reader=None, depth_weight=.24,
-        optimizer=Adam, coverage_weight=0.0, appearance_step=1.0):
+        optimizer=Adam, coverage_weight=0.0, appearance_step=1.0, distribution_weight=0.0,
+        sky_evidence=None):
     depth_names = {row["view"] for row in info["maps"]}
     train = [c for c in cameras if c.image_name not in info["holdout"]]
 
@@ -61,7 +61,7 @@ def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale
     order[::2] = schedule(np.arange(len(train)), len(order[::2]))
     order[1::2] = schedule([i for i, c in enumerate(train) if c.image_name in depth_names], len(order[1::2]))
     proxy = mx.zeros((1, 1, model.means.shape[1], 2))
-    grad = mx.value_and_grad(partial(training_loss, coverage_weight=coverage_weight))
+    grad = mx.value_and_grad(partial(training_loss, coverage_weight=coverage_weight, distribution_weight=distribution_weight))
     rates = (min(.0002, max(scene_scale, 1e-3) * .000012), .0007, .0016, .0018, .00009, .009)
     if not 0 < appearance_step <= 1:
         raise ValueError("Appearance update must be in (0, 1]")
@@ -70,8 +70,13 @@ def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale
     # in front of validated surfaces at the usual rate.
     rates = tuple(value * appearance_step for value in rates[:-1]) + rates[-1:]
     optimizers = [optimizer(learning_rate=rate) for rate in rates]
-    targets = refinement_targets(train, order, size, depth_dir, () if rgb_only else depth_names, rgba_reader)
+    targets = refinement_targets(train, order, size, depth_dir, () if rgb_only else depth_names, rgba_reader, distribution_weight > 0)
     for i, target in enumerate(targets):
+        if sky_evidence and target.name in sky_evidence[0]:
+            from x4.stereo_loss import sample_prior
+
+            sky = sample_prior(sky_evidence[0][target.name], size, (0, 0, *size))
+            target.open_sky = (mx.array(sky, mx.bool_), sky_evidence[1])
         params = tuple(getattr(model, key) for key in FIELDS)
         loss, grads = grad(params, target, *size, proxy, depth_weight, active_degree)
         for opt, rate, key, g in zip(optimizers, rates, FIELDS, grads, strict=True):
@@ -90,6 +95,8 @@ def fit(model, cameras, size, depth_dir, info, steps, active_degree, scene_scale
 
 
 def refine(dataset, training, output, depth_dir, steps=160, rgb_only=False, reuse_depth=False):
+    from complete_surfaces import place_surface_seeds
+
     start = perf_counter()
     if output.resolve() == training.resolve() or steps < 1:
         raise ValueError("Use a separate destination and positive refinement steps")

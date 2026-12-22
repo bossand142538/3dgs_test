@@ -1,5 +1,6 @@
 """Exercise the real PLY and SPZ codecs with independent synthetic checkpoints."""
 
+import gzip
 import sys
 import unittest
 from pathlib import Path
@@ -49,6 +50,21 @@ class ExportAuditTest(unittest.TestCase):
         self.assertEqual(result["matchedParametersPerPoint"], 14 + 3 * 8)
         self.assertLessEqual(result["maxPositionError"], 1 / 4096)
         self.assertEqual(prior, inventory(self.scene))
+
+    def test_precise_appearance_uses_standard_v3_and_real_training_coefficients(self):
+        file = self.scene / "precise.spz"
+        export_spz(self.scene / "model.ply", file, self.model["splats"], precise=True)
+        with gzip.open(file, "rb") as stream:
+            self.assertEqual(stream.read(8), b"NGSP\x03\0\0\0")
+        model = dict(self.model, model=file.name, spzSHBits=8)
+        result = validate_geometry(self.scene, model, self.checkpoint)
+        self.assertEqual(result["spzSHBits"], 8)
+        self.assertEqual(result["shOutsideRange"], 0)
+        self.assertLess(result["shRMSE"], 1 / 256)
+
+    def test_old_colour_precision_cannot_pass_as_high_precision(self):
+        with self.assertRaisesRegex(ValueError, "SPZ colour precision"):
+            validate_geometry(self.scene, dict(self.model, spzSHBits=8), self.checkpoint)
 
     def test_mismatch_despite_equal_counts_and_positions(self):
         for key in ("opacity_logits", "log_scales", "quats_wxyz", "features_dc", "features_rest"):

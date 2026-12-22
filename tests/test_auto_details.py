@@ -46,6 +46,18 @@ class DistanceScoresTest(unittest.TestCase):
 
 
 class DetailSeedingTests(unittest.TestCase):
+    def test_corner_duplicates_and_excluded_pixels_cannot_confirm_a_seed(self):
+        z = np.ones((9, 9), "f4")
+        gradient = np.zeros(z.shape, "u1")
+        gradient[0, 0] = gradient[4, 4] = 120
+        valid = np.zeros(z.shape, bool)
+        valid[:2, :2] = True
+        valid[4:6, 4:6] = True
+        self.assertEqual(len(textured(z, valid, gradient, 4)[0]), 0)
+        valid[3, 4] = True
+        y, x = textured(z, valid, gradient, 4)
+        np.testing.assert_array_equal(np.column_stack((y, x)), [[4, 4]])
+
     def test_texture_requires_mask_and_locally_consistent_stereo(self):
         depth = np.ones((9, 9), np.float32)
         valid = np.ones_like(depth, dtype=bool)

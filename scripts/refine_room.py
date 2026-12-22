@@ -37,13 +37,14 @@ FILE_FIELDS = ("means", "quats_wxyz", "log_scales", "features_dc", "features_res
 
 
 def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_degree=3, *,
-           with_alpha=False, probe=None):
+           with_alpha=False, probe=None, attributes=None):
+    from x4.active_region import FAR_CLIP
     tile = 16
     tiles_w, tiles_h = (width + tile - 1) // tile, (height + tile - 1) // tile
     pr = projection_ewa_3dgs_fused_forward(
         {"means": model.means, "quats": model.normalized_quats, "scales": model.scales,
          "viewmats": view, "Ks": intrinsic, "viewspace_points": proxy},
-        width, height, eps2d=0.3, near_plane=0.01, far_plane=100,
+        width, height, eps2d=0.3, near_plane=0.01, far_plane=FAR_CLIP,
     )
     hits = intersect_tile_forward(
         {"means2d": pr["means2d"], "radii": pr["radii"], "depths": pr["depths"]},
@@ -51,8 +52,8 @@ def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_de
     )
     ids = mx.stop_gradient(hits["flatten_ids"])
     offsets = mx.stop_gradient(intersect_offset_forward(hits["isect_ids"], I=1, tile_width=tiles_w, tile_height=tiles_h))
-    colors = sh_colors_for_camera(model, view, sh_degree)
-    bg = [0.025, 0.025, 0.025]
+    colors = sh_colors_for_camera(model, view, sh_degree) if attributes is None else attributes
+    bg = [0.025]*3 if attributes is None else [0.0]*3
     if probe is not None:
         if with_depth or with_alpha or probe.shape != colors.shape[:-1]:
             raise ValueError("Visibility probes need one scalar per splat and a free channel")
@@ -143,9 +144,11 @@ class Target:
     rgb: mx.array
     inverse_depth: mx.array | None
     valid: mx.array | None
+    surface: tuple | None = None
+    open_sky: tuple | None = None
 
 
-def read_targets(cameras, size, depth_dir, depth_names=(), *, rgba_frames=None):
+def read_targets(cameras, size, depth_dir, depth_names=(), *, rgba_frames=None, distribution=False):
     w, h = size
     targets = []
     for i, camera in enumerate(cameras):
@@ -157,16 +160,21 @@ def read_targets(cameras, size, depth_dir, depth_names=(), *, rgba_frames=None):
             if photo is None:
                 raise FileNotFoundError(camera.image_path)
             rgb = cv2.cvtColor(cv2.resize(photo, (w, h), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
-        inv, valid = None, None
+        inv, valid, surface = None, None, None
         if camera.image_name in depth_names:
             with np.load(depth_dir / Path(camera.image_name).with_suffix(".npz")) as pixels:
                 method = cv2.INTER_NEAREST_EXACT if rgba_frames is not None else cv2.INTER_NEAREST
-                depth = cv2.resize(pixels["depth"], (w, h), interpolation=method)[::3, ::3]
+                raw = pixels["depth"]
+                if distribution and rgba_frames is not None:
+                    from x4.distribution_loss import supported_ranges
+
+                    surface = supported_ranges(raw, rgb[:, :, 3])
+                depth = cv2.resize(raw, (w, h), interpolation=method)[::3, ::3]
             if rgba_frames is not None:
                 depth[rgb[::3, ::3, 3] == 0] = 0
             valid = mx.array((depth > 0)[None])
             inv = mx.array((1 / np.maximum(depth, 0.1))[None])
-        targets.append(Target(camera.image_name, view, intrinsic, mx.array(rgb[None]), inv, valid))
+        targets.append(Target(camera.image_name, view, intrinsic, mx.array(rgb[None]), inv, valid, surface))
     return targets
 
 
@@ -181,9 +189,9 @@ def depth_penalty(log_ratio, coverage_weight=0.0):
     return error
 
 
-def training_loss(params, target, width, height, proxy, depth_weight, sh_degree=3, *, coverage_weight=0.0):
+def training_loss(params, target, width, height, proxy, depth_weight, sh_degree=3, *, coverage_weight=0.0, distribution_weight=0.0):
     model = ScannerPointsSHModel.from_arrays(*params)
-    with_depth = target.valid is not None
+    with_depth = target.valid is not None or target.open_sky is not None
     color, inverse = render(model, target.view, target.intrinsic, width, height, proxy, with_depth, sh_degree)
     rgb = target.rgb.astype(mx.float32) / 255
     if rgb.shape[-1] == 4:
@@ -192,12 +200,26 @@ def training_loss(params, target, width, height, proxy, depth_weight, sh_degree=
     else:
         l1 = mx.mean(mx.abs(color - rgb))
         loss = 0.88 * l1 + 0.12 * (1 - metal_ssim(color, rgb, 7))
-    if with_depth:
+    if target.open_sky is not None:
+        from x4.sky_guard import penalty
+
+        sky, limit = target.open_sky
+        use = sky & (rgb[:, ::3, ::3, 3] > 0.5)
+        if target.valid is not None:
+            use = use & ~target.valid
+        loss = loss + 0.014 * penalty(inverse[:, ::3, ::3], use, limit)
+    if target.valid is not None:
         log_ratio = mx.log(mx.maximum(inverse[:, ::3, ::3], 1e-3)) - mx.log(target.inverse_depth)
         # Clipped Huber-like robust penalty keeps the photometric objective
         # dominant where stereo is uncertain, e.g. around specular casters.
         error = depth_penalty(log_ratio, coverage_weight)
         loss = loss + depth_weight * mx.sum(error * target.valid) / mx.maximum(mx.sum(target.valid), 1)
+    if distribution_weight and target.surface is not None:
+        from x4.distribution_loss import distribution_loss
+
+        loss = loss + distribution_weight * distribution_loss(
+            model, target.view, target.intrinsic, (width, height), proxy, target.surface
+        )
     return loss
 
 
@@ -308,7 +330,7 @@ def evaluate(original, model, cameras, holdout, depth_info, gallery):
         photo = np.asarray(target.rgb)[0]
         reference = photo.astype(np.float32) / 255
 
-        def metric(prediction):
+        def metric(prediction, reference=reference):
             return float(-10 * np.log10(np.mean(np.square(reference - prediction))))
 
         pair = {"image": target.name, "initialPsnr": metric(before), "finalPsnr": metric(after)}

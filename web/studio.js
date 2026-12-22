@@ -1,40 +1,20 @@
+import { presets, scenePreset } from "./quality-modes.js";
 import { showNewJob, sizeText } from "./gallery.js";
 
 const el = id => document.getElementById(id);
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const create = el("create");
-const presets = {
-  normal: {
-    resolutions: [640, 960, 1280, 1600],
-    countLabel: "เฟรมต่อวินาที",
-    countHelp: "เพิ่มจำนวนเฟรมเพื่อเก็บภาพถี่ขึ้น",
-    modes: {
-      preview: { rate: 4, resolution: 960, limit: 176, help: "คัดเฟรมและตัดคนที่ตรวจพบออกเพื่อดูฉากเบื้องต้น" },
-      surface: { rate: 5, resolution: 960, limit: 300, help: "ตัดคนที่ตรวจพบออก แล้วตรวจความลึกจากหลายมุมเพื่อลดจุดลอย" },
-      detail: { rate: 8, resolution: 1600, limit: 448, help: "ระบบคัดเฟรมคม ตัดคนที่ตรวจพบ เติมผิวจากหลายมุม และตรวจผลอัตโนมัติ" },
-    },
-  },
-  x4: {
-    resolutions: [512, 704, 960, 1152],
-    countLabel: "จังหวะถ่ายต่อวินาที",
-    countHelp: "ใช้ทั้งสองเลนส์พร้อมกันในแต่ละจังหวะ",
-    modes: {
-      preview: { rate: 1, resolution: 704, help: "ตัดคนที่ตรวจพบออกจากทั้งสองเลนส์ แล้วสร้างฉากแบบเร็ว" },
-      surface: { rate: 2, resolution: 704, help: "ตัดคนที่ตรวจพบออก แล้วใช้ความลึกจากหลายมุมช่วยลดจุดลอย" },
-      detail: { rate: 3, resolution: 1152, help: "ระบบคัดภาพคู่จากสองเลนส์ ตัดคนที่ตรวจพบ เติมผิว และตรวจจุดลอยอัตโนมัติ" },
-    },
-  },
-};
 let sourceType = "normal";
 function applyMode() {
   const config = presets[sourceType];
-  const { rate, resolution, help } = config.modes[mode()];
+  const { rate, resolution, resolutions, help } = scenePreset(sourceType, mode());
   el("mode-help").textContent = help;
   el("frame-rate").value = rate;
   el("frame-rate").setCustomValidity("");
-  el("resolution").replaceChildren(...config.resolutions.map(px => new Option(`${px} px`, px)));
+  el("resolution").replaceChildren(...resolutions.map(px => new Option(`${px} px`, px)));
   el("resolution").value = resolution;
   el("count-label").textContent = config.countLabel;
+  el("resolution-label").textContent = sourceType === "x4" ? "ความละเอียดต่อมุม" : "ด้านยาวสูงสุด";
   updateRateHint();
 }
 function applySource(type) {

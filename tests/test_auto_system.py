@@ -15,7 +15,7 @@ from quality_report import assessment, flagged
 from refine_room import model_from
 from scene_pipeline import schedule
 from x4.active_region import active_region, training_render
-from x4.completion import View, donors, proposals, viewpoints
+from x4.completion import View, viewpoints
 from x4.flight_direction import guided_rotations, smooth_aim
 from x4.human_volume import FloorFrame, Volume
 from x4.stereo_seeds import PeerIndex, capture
@@ -78,7 +78,7 @@ class TrainingTilesTest(unittest.TestCase):
         np.testing.assert_allclose(grad, grad2, rtol=1e-3, atol=4e-6)
 
 
-class CompletionTest(unittest.TestCase):
+class OcclusionViewsTest(unittest.TestCase):
     def setUp(self):
         self.side = 120
         self.frame = FloorFrame(np.zeros(3), np.eye(3), 1.0)
@@ -90,39 +90,6 @@ class CompletionTest(unittest.TestCase):
             1.4,
             7,
         )
-        self.center.alpha = np.ones((120, 120), "f4")
-        self.center.z = np.full((120, 120), 2.1, "f4")
-        self.center.color = np.full((120, 120, 3), 0.45, "f4")
-        self.center.alpha[45:75, 45:75] = 0.15
-        self.xy = np.array([60])
-
-    def test_background_interpolation_requires_support_on_both_sides(self):
-        ok, c, z = donors(self.center, self.xy, self.xy)
-        self.assertTrue(ok[0])
-        np.testing.assert_allclose(c, 0.45)
-        np.testing.assert_allclose(z, 2.10)
-        self.center.alpha[:, 60:] = 0.20
-        self.assertFalse(donors(self.center, self.xy, self.xy)[0][0])
-
-    def test_background_rejects_depth_and_color_discontinuity(self):
-        self.center.z[:, 60:] = 4.0
-        self.center.z[60:, :60] = 4.0
-        self.center.color[60:, :, :] = 0.05
-        self.assertFalse(donors(self.center, self.xy, self.xy)[0][0])
-
-    def test_same_capture_and_opaque_regions_cannot_fill(self):
-        from x4.human_volume import boundary_points
-
-        shape = boundary_points(self.frame, self.vol)
-
-        def proposal():
-            return proposals(
-                self.center, [self.center, self.center], shape, self.side, self.frame, self.vol
-            )
-
-        self.assertIsNone(proposal())
-        self.center.alpha[:, :] = 1.0
-        self.assertIsNone(proposal())
 
     def test_camera_sampling_excludes_duplicate_physical_times(self):
         cameras = []

@@ -5,10 +5,12 @@ import inspect
 import json
 import os
 import re
+import shutil
 import sys
 import time
-from collections import Counter
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryFile
 
@@ -21,6 +23,7 @@ from video_sampling import holdout_positions  # noqa: E402
 from x4.active_region import (  # noqa: E402
     active_region,
     crop_training,
+    render_full,
     training_batch,
     training_render,
 )
@@ -73,6 +76,28 @@ def split_cameras(cameras, interval, limit, invalid=(), fixed_times=None):
         time_counts[t] += 1
         direction_counts[direction] += 1
     return train, sorted(val, key=lambda c: c.image_name), withheld
+
+
+def with_observations(cameras, folder, size):
+    """Substitute verified colors only. Poses, K, masks and split identities stay fixed."""
+    if not folder:
+        return cameras
+    root = Path(folder)
+    from observation_manifest import observations
+    from verify_scene import file_record
+
+    photos = observations(root, size)
+    result = []
+    for cam in cameras:
+        path = root / "images" / cam.image_name
+        if (not path.resolve().is_relative_to(root.resolve()) or path.is_symlink()
+                or file_record(path) != photos.get(cam.image_name)):
+            raise ValueError(f"Unverified observation {cam.image_name}")
+        with Image.open(path) as photo:
+            if photo.size != tuple(size):
+                raise ValueError(f"Unexpected native image dimensions for {cam.image_name}")
+        result.append(replace(cam, image_path=path, raw_width=size[0], raw_height=size[1]))
+    return result
 
 
 def image_rgb(path, width, height):
@@ -131,6 +156,7 @@ def install_masked_evaluator(trainer):
             raise RuntimeError("The upstream renderer changed its PSNR implementation")
         source = source.replace(original, updated)
     trainer.loss_components = masked_loss
+    trainer.render_sh_model = render_full
     scope = dict(vars(trainer))
     exec(compile(source, str(trainer.__file__), "exec"), scope)
     trainer.render_loss_stats = scope["render_loss_stats"]
@@ -139,11 +165,24 @@ def install_masked_evaluator(trainer):
 
 
 class TargetImages:
-    """An unlinked, disk-backed RGBA8 cache that creates float tensors per batch."""
+    """Map small sets, stream large ones in the exact upstream sampler order."""
 
-    def __init__(self, cameras, width, height, directory, mask_dir):
+    def __init__(self, cameras, width, height, directory, mask_dir, *, cache_bytes=2 * 1024**3):
+        self.cameras = cameras
+        self.width, self.height, self.mask_dir = width, height, mask_dir
+        self.current = None
+        self.cache = self.file = None
+        raw_bytes = len(cameras) * width * height * 4
+        free = shutil.disk_usage(directory).free
+        if raw_bytes == 0 or raw_bytes > min(cache_bytes, free - 8 * 1024**3):
+            print(
+                f"Streaming {len(cameras)} targets, avoiding {raw_bytes / 1024**3:.2f} GiB "
+                "of temporary RGBA data",
+                flush=True,
+            )
+            return
         self.file = TemporaryFile(dir=directory)
-        self.file.truncate(len(cameras) * width * height * 4)
+        self.file.truncate(raw_bytes)
         self.cache = np.memmap(
             self.file, dtype=np.uint8, mode="r+", shape=(len(cameras), height, width, 4)
         )
@@ -167,16 +206,64 @@ class TargetImages:
         )
 
     def __len__(self):
-        return len(self.cache)
+        return len(self.cameras)
+
+    def _read(self, index):
+        return image_rgba(self.cameras[index], self.width, self.height, self.mask_dir)
+
+    def _training_view(self, index):
+        rgba = self._read(index)
+        return index, rgba, active_region(rgba[..., 3])
+
+    def training_view(self, index):
+        if self.cache is not None:
+            return self.cache[index], self.regions[index]
+        if self.current is None or self.current[0] != index:
+            raise ValueError("Decoded view does not match the training camera")
+        return self.current[1], self.current[2]
+
+    def batches(self, sampler, steps):
+        if self.cache is not None:
+            for _ in range(steps):
+                yield sampler.next_batch()
+            return
+        # The pinned sampler owns a private RNG. Read precisely 'steps' batches,
+        # including at epoch boundaries. Only the CPU workers decode RGBA data.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            queue = deque()
+            try:
+                for step in range(steps):
+                    while len(queue) < min(4, steps - step):
+                        indices = sampler.next_batch()
+                        if len(indices) != 1:
+                            raise ValueError("Studio expects a single view per step")
+                        queue.append((indices, pool.submit(self._training_view, indices[0])))
+                    indices, future = queue.popleft()
+                    self.current = future.result()
+                    yield indices
+                    self.current = None
+            finally:
+                self.current = None
+                for _, future in queue:
+                    future.cancel()
 
     def __getitem__(self, index):
         import mlx.core as mx
 
-        return mx.array(self.cache[index][None, ...]).astype(mx.float32) / 255.0
+        data = self.cache[index] if self.cache is not None else self._read(index)
+        return mx.array(data[None, ...]).astype(mx.float32) / 255.0
 
 
-def training_entry(trainer, directory, mask_dir, diagnostics, growth_limit=0.0, depth=None):
-    from x4.training_runtime import MetalAdam, MetalStrategy
+def training_entry(trainer, directory, mask_dir, diagnostics, growth_limit=0.0, depth=None,
+                   detail_budget=None):
+    from x4.training_runtime import DetailStrategy, MetalAdam, MetalStrategy
+
+    def strategy_factory(*args, **kwargs):
+        if detail_budget is None:
+            return MetalStrategy(*args, **kwargs)
+        strategy = DetailStrategy(*args, **kwargs)
+        strategy.detail_budget = detail_budget
+        return strategy
     from x4.trajectory import scale_growth
 
     def evaluate_train(model, cameras, targets, *args):
@@ -205,6 +292,13 @@ def training_entry(trainer, directory, mask_dir, diagnostics, growth_limit=0.0, 
     source = replace_target_loaders(
         source, "TargetImages({cameras}, width, height, target_directory, mask_dir)"
     )
+    loop = "    for step in range(1, args.steps + 1):"
+    draw = "        batch_ids = sampler.next_batch()"
+    if source.count(loop) != 1 or source.count(draw) != 1:
+        raise RuntimeError("The upstream sampler loop changed")
+    source = source.replace(
+        loop, "    for step, batch_ids in enumerate(targets.batches(sampler, args.steps), 1):"
+    ).replace(draw, "")
     training_eval = "evaluate_frames(model, cameras, targets,"
     gather = """        mx.eval(loss, d_viewspace)
         last_loss = float(np.asarray(loss))
@@ -237,7 +331,7 @@ def training_entry(trainer, directory, mask_dir, diagnostics, growth_limit=0.0, 
     # Keep optimization and pruning active as the splat budget is approached.
     source = source.replace(
         marker,
-        """        budget = 760000 if args.init_model_npz else 540000
+        """        budget = detail_budget or (760000 if args.init_model_npz else 540000)
         n = model.means.shape[1]
         strategy.config.grow_grad2d = args.refine_grow_grad2d * (1 + 4 * max(0, n / budget - .72))
         if n >= budget:
@@ -278,7 +372,8 @@ def training_entry(trainer, directory, mask_dir, diagnostics, growth_limit=0.0, 
         scale_growth=scale_growth,
         growth_limit=growth_limit,
         Adam=MetalAdam,
-        ScannerDefaultStrategyRuntime=MetalStrategy,
+        ScannerDefaultStrategyRuntime=strategy_factory,
+        detail_budget=detail_budget,
         evaluate_train=evaluate_train,
         diagnostics=diagnostics,
         target_directory=directory,
@@ -287,9 +382,15 @@ def training_entry(trainer, directory, mask_dir, diagnostics, growth_limit=0.0, 
     if os.environ.get("SPLAT_STUDIO_LIVE_DIR"):
         from studio_checkpoint import defer_spz, save_checkpoint
 
+        # No PNGs are written in Studio, so release the validation RGB tensors
+        # after computing each score instead of retaining several GB until exit.
+        keep = "args.ssim_window_size) if eval_cameras else []"
+        if source.count(keep) != 2:
+            raise RuntimeError("Upstream validation API changed")
+        source = source.replace(keep, "args.ssim_window_size, False) if eval_cameras else []")
         source = defer_spz(source)
         scope["save_model_parameters_npz"] = save_checkpoint
-    if depth is not None and depth.maps:
+    if depth is not None and (depth.maps or depth.sky):
         from x4.stereo_loss import stereo_loss, use_stereo
 
         source = use_stereo(source)
@@ -349,6 +450,8 @@ def main():
     parser.add_argument("--size", type=int, default=704)
     parser.add_argument("--height", type=int, help="For perspective videos --size is the width")
     parser.add_argument("--training-depth", type=Path)
+    parser.add_argument("--observations", type=Path)
+    parser.add_argument("--detail-budget", type=int)
     parser.add_argument("--steps", type=int, default=5200)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument(
@@ -392,6 +495,13 @@ def main():
         normalize_world_space=False,
     )
 
+    if args.detail_budget and not args.checkpoint:
+        parser.error("--detail-budget requires an initial checkpoint")
+    if args.observations:
+        scene = replace(scene, cameras=with_observations(
+            scene.cameras, args.observations, (args.size, height)
+        ))
+
     def mask_fraction(c):
         path = mask_dir / (c.image_name + ".png")
         return c.image_name, float(read_mask(path, args.size, height).mean())
@@ -412,10 +522,15 @@ def main():
     from x4.trajectory import growth_range
 
     limit = growth_range(train, scene.points)
+    from verify_scene import digest
+
     settings = dict(
         size=args.size,
         height=height,
         masks=str(mask_dir),
+        observations=str(args.observations.resolve()) if args.observations else None,
+        observationManifest=digest(args.observations / "manifest.json") if args.observations else None,
+        detailBudget=args.detail_budget,
         psnr_region="valid pixels only",
         ssim_region="excluded pixels match detached predictions; loss normalized by valid area",
         holdout_capture_indices=sorted({capture(c)[0] for c in withheld}),
@@ -434,8 +549,16 @@ def main():
         from x4.stereo_loss import TrainingDepth
 
         split = dict(settings, withheld=[c.image_name for c in withheld])
-        depth = TrainingDepth(args.training_depth, scene.cameras, split, (args.size, height))
+        sky = args.checkpoint.parent / "sky-evidence.npz" if args.checkpoint else None
+        if sky is not None and not sky.is_file():
+            sky = None
+        depth = TrainingDepth(args.training_depth, scene.cameras, split, (args.size, height), sky)
         settings["stereoTrainingViews"] = len(depth.maps)
+        if sky is not None:
+            from verify_scene import digest
+
+            settings["skyEvidence"] = digest(sky)
+            settings["skyTrainingViews"] = len(depth.sky)
     (args.out / "split.json").write_text(
         json.dumps(
             dict(
@@ -526,7 +649,7 @@ def main():
                     "--refine-stop-iter",
                     str(max(181, round(args.steps * 0.60))),
                     "--refine-grow-grad2d",
-                    "0.00015",
+                    ("0.00012" if limit else "0.000065") if args.detail_budget else "0.00015",
                     "--refine-reset-every",
                     str(args.steps + 1),
                 ]
@@ -547,7 +670,7 @@ def main():
         sys.argv = [sys.argv[0], *flags]
         count = len(train) if args.full_train_metrics else min(32, len(train))
         diagnostics = np.linspace(0, len(train) - 1, count).round().astype(int)
-        training_entry(trainer, args.out, mask_dir, diagnostics, limit, depth)()
+        training_entry(trainer, args.out, mask_dir, diagnostics, limit, depth, args.detail_budget)()
         summary = json.loads((args.out / "training_summary.json").read_text())
         rows = summary["eval_frame_summaries"]
         settings.update(

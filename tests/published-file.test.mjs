@@ -22,15 +22,18 @@ async function fixture(t, {automatic = true, proof = true} = {}) {
   for (const [asset, value] of Object.entries(assets)) await writeFile(path.join(scene, asset), value);
   const report = "test-report";
   await writeFile(path.join(work, "quality-report.md"), report);
+  const imageProof = "<p>observations</p>";
+  await writeFile(path.join(work, "observation-proof.html"), imageProof);
   if (proof) {
     await writeFile(path.join(work, "provenance.json"), JSON.stringify({
       assets: Object.fromEntries(Object.entries(assets).map(([n, data]) => [n, fingerprint(data)])),
-      evidence: {"quality-report.md": fingerprint(report)},
+      evidence: {"quality-report.md": fingerprint(report), "observation-proof.html": fingerprint(imageProof)},
     }));
   }
   const server = createServer(async (req, res) => {
     const name = req.url.slice(1);
     const opts = name === "quality-report.md" ? {report: true, download: "report.md"} :
+      name === "observation-proof.html" ? {report: true} :
       name === "offline.html" ? {download: "scene.html"} : {};
     try {
       await publishedFile(req, res, root, name, name.endsWith("mp4") ? "video/mp4" : "text/plain", opts);
@@ -87,4 +90,16 @@ test("automatic scenes require proof", async (t) => {
 test("legacy video without a manifest can still play", async (t) => {
   const {request} = await fixture(t, {automatic: false, proof: false});
   assert.equal(await (await request("preview.mp4")).text(), "0123456789");
+  assert.equal((await request("observation-proof.html")).status, 409);
+});
+
+test("inline observation evidence is verified before it is served", async t => {
+  const {request, work} = await fixture(t);
+  const asset = "observation-proof.html";
+  const res = await request(asset);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-disposition"), null);
+  assert.equal(await res.text(), "<p>observations</p>");
+  await writeFile(path.join(work, asset), "<p>observati0ns</p>");
+  assert.equal((await request(asset)).status, 409);
 });

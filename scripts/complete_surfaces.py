@@ -1,4 +1,4 @@
-"""Add thin Gaussians across small, locally planar gaps in a calibrated video."""
+"""Seed only directly measured stereo pixels in the older perspective CLI."""
 from functools import lru_cache
 from pathlib import Path
 
@@ -17,12 +17,12 @@ DESIGN = np.stack([DX / 8, DY / 8, np.ones_like(DX)], axis=-1)
 
 
 def plane_samples(depth):
-    """Fit at grid sites with depth on all sides. Reject steps and extrapolation."""
+    """Estimate a tangent at measured pixels. Never infer missing depths."""
     height, width = depth.shape
     y, x = np.mgrid[8:height-8:3, 8:width-8:3].reshape(2, -1)
     neighborhood = depth[y[:, None] + DY, x[:, None] + DX]
-    valid = neighborhood > 0
-    supported = (valid.sum(axis=1) >= 9)
+    valid = (neighborhood > 0) & np.isfinite(neighborhood)
+    supported = (valid.sum(axis=1) >= 9) & (depth[y,x] > 0) & np.isfinite(depth[y,x])
     for side in (DX < 0, DX > 0, DY < 0, DY > 0):
         supported &= valid[:, side].sum(axis=1) >= 2
     x, y, z, valid = x[supported], y[supported], neighborhood[supported], valid[supported]
@@ -39,7 +39,7 @@ def plane_samples(depth):
     residual = np.where(valid, abs(predicted - inverse), 0)
     keep = (conditioned & (coeff[:, 2] > 0) & (residual.max(axis=1) < .045 * center)
             & (abs(coeff[:, :2]).sum(axis=1) < .18 * center))
-    return x[keep], y[keep], 1 / center[keep], coeff[keep, :2] / 8
+    return x[keep], y[keep], depth[y[keep], x[keep]], coeff[keep, :2] / 8
 
 
 def place_surface_seeds(arrays, active_degree, cameras, depth_dir, info, max_seeds=12000):
@@ -69,7 +69,7 @@ def place_surface_seeds(arrays, active_degree, cameras, depth_dir, info, max_see
         x, y, z, slope = plane_samples(depth)
         if not len(z):
             continue
-        # Backproject the inferred plane at every site, and compare to the trained model.
+        # Backproject the actual stereo depths. The plane supplies orientation only.
         fx, fy = cam.K[0, 0], cam.K[1, 1]
         u, v = (x - cam.K[0, 2]) / fx, (y - cam.K[1, 2]) / fy
         rays = np.column_stack((u, v, np.ones(len(x))))
@@ -83,16 +83,16 @@ def place_surface_seeds(arrays, active_degree, cameras, depth_dir, info, max_see
         radius = z / np.sqrt(fx * fy)
         separation = tree.query(world)[0]
         eligible = (separation > radius * 1.6) & ((deviation > .065) | (rgb_error > .068))
-        agrees = np.zeros(len(x), dtype=bool)
-        for peer_name in row["peers"]:
+        agrees = np.zeros(len(x), dtype=np.int32)
+        for peer_name in sorted(set(row["peers"]) - {name}):
             peer = by_name[peer_name]
             p = world @ peer.viewmat[:3, :3].T + peer.viewmat[:3, 3]
             q = p @ peer.K.T
             px, py = np.rint(q[:, :2] / np.maximum(q[:, 2:], 1e-8)).astype(np.int64).T
             inside = (p[:, 2] > 0) & (px >= 0) & (px < width) & (py >= 0) & (py < height)
             delta = abs(photo(peer_name)[py.clip(0, height-1), px.clip(0, width-1)] - color)
-            agrees |= inside & (delta.max(axis=1) < .08)
-        indices = np.flatnonzero(eligible & agrees)
+            agrees += inside & (delta.max(axis=1) < .08)
+        indices = np.flatnonzero(eligible & (agrees >= 2))
         if not len(indices):
             continue
         n = min(len(indices), max(1, int(np.ceil(budget / len(rows)))))
@@ -102,11 +102,11 @@ def place_surface_seeds(arrays, active_degree, cameras, depth_dir, info, max_see
         c = 1/z[indices] - a*u[indices] - b*v[indices]
         normals = np.stack([a, b, c], axis=1) @ rot
         normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-        seeds.append((world[indices], color[indices], radius[indices], normals, depth[y[indices], x[indices]] == 0))
+        seeds.append((world[indices], color[indices], radius[indices], normals))
 
     if not seeds:
         return arrays, {"stereoSeeds": 0, "interpolatedSeeds": 0}
-    xyz, color, radius, normal, inferred = [np.concatenate(col) for col in zip(*seeds)]
+    xyz, color, radius, normal = [np.concatenate(col) for col in zip(*seeds)]
     # Consolidate repeated observations in 3D, without favoring the first camera.
     order = rng.permutation(len(xyz))
     ordered_tree = cKDTree(xyz)
@@ -118,7 +118,7 @@ def place_surface_seeds(arrays, active_degree, cameras, depth_dir, info, max_see
             used[ordered_tree.query_ball_point(xyz[i], 1.7 * radius[i])] = True
         if len(unique) >= budget:
             break
-    xyz, color, radius, normal, inferred = (arr[unique] for arr in (xyz, color, radius, normal, inferred))
+    xyz, color, radius, normal = (arr[unique] for arr in (xyz, color, radius, normal))
     # Rotate local z onto the plane normal. The two equal tangential scales
     # make the orientation about that axis irrelevant.
     axis = np.eye(3)[np.argmin(abs(normal), axis=1)]
@@ -133,4 +133,4 @@ def place_surface_seeds(arrays, active_degree, cameras, depth_dir, info, max_see
     new = (xyz, quat, scales, features, rest, logits)
     result = [np.concatenate([old, addition.astype(old.dtype)[None]], axis=1)
               for old, addition in zip(arrays, new, strict=True)]
-    return result, {"stereoSeeds": int((~inferred).sum()), "interpolatedSeeds": int(inferred.sum())}
+    return result, {"stereoSeeds": len(xyz), "interpolatedSeeds": 0}

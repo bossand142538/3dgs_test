@@ -6,11 +6,16 @@ import numpy as np
 class TrainingDepth:
     """Keep stereo at its original resolution and sample only active raster tiles."""
 
-    def __init__(self, data, cameras, split, size):
+    def __init__(self, data, cameras, split, size, sky=None):
         from x4.refine_x4 import training_evidence
 
         self.size = size
         self.maps = {}
+        self.sky = {}
+        if sky is not None:
+            from x4.sky_guard import load
+
+            self.sky, self.minimum = load(sky, split)
 
         def remember(name, depth):
             self.maps[name] = depth
@@ -19,14 +24,25 @@ class TrainingDepth:
         evidence = training_evidence(views, split, data, size, on_depth=remember)
         if len({row["capture"] for row in evidence["maps"]}) < 3:
             self.maps.clear()
+        if not self.sky.keys() <= views.keys():
+            raise ValueError("Sky constraint on an unknown view")
 
     def prior(self, camera, active):
         import mlx.core as mx
 
         depth = self.maps.get(camera.image_name)
-        if depth is None:
+        sky = self.sky.get(camera.image_name)
+        if depth is None and sky is None:
             return None
-        return mx.array(sample_prior(depth, self.size, active))
+        if sky is None:
+            return mx.array(sample_prior(depth, self.size, active))
+        visible = mx.array(sample_prior(sky, self.size, active), mx.bool_)
+        prior = (
+            mx.array(sample_prior(depth, self.size, active))
+            if depth is not None
+            else mx.zeros(visible.shape, mx.float32)
+        )
+        return prior, visible, self.minimum
 
 
 def sample_prior(depth, size, active):
@@ -52,7 +68,14 @@ def stereo_loss(render, rgba, prior):
         inverse = mx.take(rows, mx.arange(0, w, 3), axis=2)
     else:
         inverse = image[:, ::3, ::3]
-    valid = (prior > 0) & (rgba[:, ::3, ::3, 3] > 0.5)
+    allowed = rgba[:, ::3, ::3, 3] > 0.5
+    free_space = 0.0
+    if isinstance(prior, tuple):
+        from x4.sky_guard import penalty as free_space_loss
+
+        prior, sky, limit = prior
+        free_space = 0.014 * free_space_loss(inverse, sky & allowed & (prior <= 0), limit)
+    valid = (prior > 0) & allowed
     # For well-observed surfaces, positive residuals indicate a floating
     # foreground. A smooth tail retains a gradient but limits influence on
     # unreliable stereo boundaries. Near zero it behaves like a squared error.
@@ -60,7 +83,7 @@ def stereo_loss(render, rgba, prior):
     penalty = 0.30 * mx.log1p(mx.square(residual / 0.30))
     weight = mx.where(residual < -0.1, 1.3, 1.0)
     error = mx.sum(penalty * weight * valid)
-    return 0.045 * error / mx.maximum(mx.sum(valid), 0.025 * prior.size)
+    return free_space + 0.045 * error / mx.maximum(mx.sum(valid), 0.025 * prior.size)
 
 
 def use_stereo(source):

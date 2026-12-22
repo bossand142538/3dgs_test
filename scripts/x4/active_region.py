@@ -2,6 +2,45 @@
 
 import numpy as np
 
+# Calibrated interior shots can see far beyond the room through a window.
+# Use the same camera range for optimisation, live views and final renders.
+FAR_CLIP = 1600.0
+
+
+def render_full(model, proxy, view, k, width, height, tile, degree, *, preblur=0.3):
+    return training_render(
+        model, proxy, view, k, width, height, tile, degree, (0, 0, width, height),
+        preblur=preblur,
+    )
+
+
+def display_variance(intrinsic, settings):
+    """Retain the fitted footprint in angular units up to the native grid."""
+    if not settings:
+        return 0.3
+    focal_area = float(intrinsic[0, 0] * intrinsic[1, 1])
+    ratio = focal_area / settings["focalArea"]
+    return 0.3 * min(1.0, ratio) * settings["strength"]
+
+
+def display_opacities(opacities, conics, preblur):
+    """Compensate the extra screen-space filter area, consistent with Spark.
+
+    For the projected covariance C including 0.3 pixels², a splat with
+    unfiltered covariance C - t I contributes the fraction sqrt(det(I-t C⁻¹)).
+    The conic is already C⁻¹. The colour and stored 3D parameters do not change.
+    """
+    if not 0.0 <= preblur <= 0.3:
+        raise ValueError("Invalid projected kernel variance")
+    if preblur == 0.3:
+        return opacities
+    import mlx.core as mx
+
+    a, b, d = (conics[..., i] for i in range(3))
+    t = 0.3 - preblur
+    fraction = (1.0 - t * a) * (1.0 - t * d) - mx.square(t * b)
+    return opacities * mx.sqrt(mx.clip(fraction, 0.0, 1.0))
+
 
 def active_region(valid, tile=16, window=11):
     """Leave the full SSIM context and a tile-aligned raster origin."""
@@ -32,11 +71,11 @@ def training_batch(cameras, cache, ids):
         raise ValueError("Studio expects a single view per step")
     i = ids[0]
     cam = cameras[i]
-    region = cache.regions[i]
+    pixels, region = cache.training_view(i)
     left, top, right, bottom = region
     view = mx.array(cam.viewmat[None, None], dtype=mx.float32)
     intrinsics = mx.array(cam.K[None, None], dtype=mx.float32)
-    rgba = mx.array(cache.cache[i, top:bottom, left:right][None]).astype(mx.float32) / 255.0
+    rgba = mx.array(pixels[top:bottom, left:right][None]).astype(mx.float32) / 255.0
     return rgba, view, intrinsics, region
 
 
@@ -65,7 +104,9 @@ def crop_training(source):
     return source.replace(size, size.replace("active_sh_degree,", "active_sh_degree, active,"))
 
 
-def training_render(model, proxy, view, k, width, height, tile, degree, active, with_depth=False):
+def training_render(
+    model, proxy, view, k, width, height, tile, degree, active, with_depth=False, *, preblur=0.3
+):
     """Project at full FOV, then clip rasterization to fully relevant tiles.
 
     Cropping K before projection changes covariance clamping at the new
@@ -75,8 +116,6 @@ def training_render(model, proxy, view, k, width, height, tile, degree, active, 
     import mlx.core as mx
     import scanner_points_training_utils as renderer
 
-    if active == (0, 0, width, height) and not with_depth:
-        return renderer.render_sh_model(model, proxy, view, k, width, height, tile, degree)
     left, top, right, bottom = active
     projected = renderer.projection_ewa_3dgs_fused_forward(
         dict(
@@ -91,7 +130,7 @@ def training_render(model, proxy, view, k, width, height, tile, degree, active, 
         image_height=height,
         eps2d=0.3,
         near_plane=0.01,
-        far_plane=100.0,
+        far_plane=FAR_CLIP,
         radius_clip=0.0,
         calc_compensations=False,
         camera_model=0,
@@ -118,7 +157,7 @@ def training_render(model, proxy, view, k, width, height, tile, degree, active, 
             means2d=xy,
             conics=projected["conics"],
             colors=colors,
-            opacities=model.opacities[:, None],
+            opacities=display_opacities(model.opacities[:, None], projected["conics"], preblur),
             backgrounds=background,
             tile_offsets=mx.stop_gradient(offsets),
             flatten_ids=mx.stop_gradient(hits["flatten_ids"]),
@@ -128,7 +167,8 @@ def training_render(model, proxy, view, k, width, height, tile, degree, active, 
         tile_size=tile,
     )
     pixels = output["render_colors"]
-    result = dict(render_colors=pixels[..., :3], radii=projected["radii"])
+    result = dict(render_colors=pixels[..., :3], radii=projected["radii"],
+                  flatten_ids=hits["flatten_ids"])
     if with_depth:
         alpha = output["render_alphas"][..., 0]
         result["inverse"] = pixels[..., 3] / mx.maximum(alpha, 1e-3)

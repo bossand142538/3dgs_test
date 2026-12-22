@@ -10,60 +10,20 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pycolmap as pc
-from scipy.spatial.transform import Rotation
+
+from lens_projection import F, ROTS, SIDE, make_maps, recorded_side
 
 ROOT = Path(sys.argv[2])
 DATA = ROOT / "colmap"
-SIDE = 1152
-F = SIDE / (2 * np.tan(np.deg2rad(100 / 2)))
 LENSES = json.loads((ROOT / "sfm/calibrated-rig.json").read_text())[0]["cameras"]
-# Each rotation maps the virtual optical frame into the physical lens frame.
-ROTS = {
-    "mid": np.eye(3),
-    "left": Rotation.from_euler("y", -62, degrees=True).as_matrix(),
-    "right": Rotation.from_euler("y", 62, degrees=True).as_matrix(),
-    "up": Rotation.from_euler("x", 62, degrees=True).as_matrix(),
-    "down": Rotation.from_euler("x", -62, degrees=True).as_matrix(),
-}
-
-
-def make_maps(lens):
-    fyx = LENSES["ab".index(lens)]["camera_params"]
-    fx, fy, cx, cy, *ks = fyx
-    y, x = np.mgrid[:SIDE, :SIDE].astype(np.float32)
-    dirs = np.stack(
-        ((x + 0.5 - SIDE / 2) / F, (y + 0.5 - SIDE / 2) / F, np.ones_like(x)), axis=-1
-    )
-    out = {}
-    for key, r in ROTS.items():
-        d = dirs @ r.T.astype(np.float32)
-        radial = np.hypot(d[:, :, 0], d[:, :, 1])
-        theta = np.arctan2(radial, d[:, :, 2])
-        poly = 1 + sum(k * theta ** (2 + 2 * i) for i, k in enumerate(ks))
-        scale = theta * poly / np.maximum(radial, 1e-10)
-        u = ((cx + scale * fx * d[:, :, 0]) * 2.4 - 0.5).astype(np.float32)
-        v = ((cy + scale * fy * d[:, :, 1]) * 2.4 - 0.5).astype(np.float32)
-        valid = (
-            (theta < np.deg2rad(93.5)) & (u >= 2) & (v >= 2) & (u < 3837) & (v < 3837)
-        )
-        out[key] = (
-            cv2.convertMaps(u, v, cv2.CV_16SC2),
-            cv2.convertMaps(
-                (u + 0.5) / 4.8 - 0.5,
-                (v + 0.5) / 4.8 - 0.5,
-                cv2.CV_16SC2,
-                nninterpolation=True,
-            )[0],
-            valid,
-        )
-    return out
 
 
 def project(phase, times):
     cv2.setNumThreads(1)
     channels = ("images", "masks") if phase == "both" else (phase,)
+    sensor = recorded_side(ROOT)
     for lens in ["a", "b"]:
-        maps = make_maps(lens)
+        maps = make_maps(LENSES["ab".index(lens)]["camera_params"], sensor_side=sensor)
         for channel in channels:
             for view in ROTS:
                 (DATA / channel / f"{lens}_{view}").mkdir(parents=True, exist_ok=True)
@@ -74,6 +34,8 @@ def project(phase, times):
                 photo = cv2.imread(str(ROOT / "raw" / lens / f"{n:04}.jpg"))
                 if photo is None:
                     raise FileNotFoundError(f"raw/{lens}/{n:04}.jpg")
+                if photo.shape[:2] != (sensor, sensor):
+                    raise ValueError("Physical lens dimensions changed during extraction")
             if "masks" in channels:
                 exclusion = cv2.imread(
                     str(ROOT / "moving" / lens / f"{n:04}.png"), cv2.IMREAD_GRAYSCALE

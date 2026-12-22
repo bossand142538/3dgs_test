@@ -1,3 +1,4 @@
+import { scenePreset } from "./quality-modes.js";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
@@ -67,13 +68,24 @@ async function completionInfo(folder) {
       const test = selection.test;
       info.automatic = {
         hasReport: Boolean(provenance.evidence?.["quality-report.md"]),
+        hasObservations: Boolean(provenance.evidence?.["observation-proof.html"]),
+        hasSourceReview: Boolean(provenance.evidence?.["source-review.html"]),
         codeStable: provenance.codeStable,
+        shBits: provenance.exportChecks?.spzSHBits,
         revision: provenance.code?.baseCommit?.slice(0, 9),
         film: film && { frames: film.inspected, flagged: film.flagged, confirmed: film.withBody },
         background: provenance.automatic.estimatedBackgroundSeeds || 0,
         floor: provenance.automatic.estimatedFloorSeeds,
         surfaces: provenance.automatic.estimatedSurfaceSeeds,
         fromViews: provenance.automatic.multiviewFloorSeeds,
+        removeOnly: Boolean(provenance.removal?.bitExact && provenance.automatic.personFilter === "remove-only"),
+        measuredEdges: provenance.automatic.observedEdgeSeeds,
+        measuredPixels: provenance.automatic.observedEdgePixels,
+        distant: provenance.automatic.distantSceneSeeds,
+        sky: provenance.automatic.distantSkySeeds,
+        grid: provenance.automatic.trainingGrid,
+        verifiedViews: provenance.automatic.verifiedViews,
+        verifiedInputs: provenance.trainingInputs?.files,
         views: audit.views, flagged: audit.flagged.length, testViews: test.rgb_views,
         psnr: test.enhanced.psnr, ssim: test.enhanced.ssim,
         near: test.enhanced.too_near_percent, far: test.enhanced.too_far_or_missing_percent,
@@ -182,7 +194,6 @@ async function readJob(id, withImage = true) {
 
 async function upload(req, res) {
   const mode = req.headers["x-scene-mode"] || "detail";
-  if (!["preview", "surface", "detail"].includes(mode)) throw problem(400, "รูปแบบการประมวลผลไม่ถูกต้อง");
   if (req.headers["content-type"] !== "application/octet-stream" || !req.headers["x-video-name"]) {
     throw problem(415, "กรุณาเลือกไฟล์วิดีโอ");
   }
@@ -192,14 +203,16 @@ async function upload(req, res) {
     throw problem(400, "เลือกไฟล์ INSV (Insta360 X4), MP4, MOV, M4V, WebM หรือ MKV");
   }
   const isX4 = /\.insv$/i.test(name);
-  const settings = { resolution: mode === "detail" ? (isX4 ? 1152 : 1600) : (isX4 ? 704 : 960) };
+  const selected = scenePreset(isX4 ? "x4" : "normal", mode);
+  if (!selected) throw problem(400, "รูปแบบการประมวลผลไม่ถูกต้อง");
+  const settings = { resolution: selected.resolution };
   for (const [header, key] of [["x-frame-count", "frameCount"], ["x-resolution", "resolution"]]) {
     const raw = req.headers[header];
     if (raw === undefined) continue;
     const value = Number(raw);
     const allowed = key === "frameCount"
       ? value >= 8 && value <= (isX4 ? 150 : 720)
-      : (isX4 ? [512, 704, 960, 1152] : [640, 960, 1280, 1600]).includes(value);
+      : selected.resolutions.includes(value);
     if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || !allowed) {
       throw problem(400, key === "frameCount" ? "จำนวนเฟรมอยู่นอกช่วงที่รองรับ" : "ความละเอียดไม่อยู่ในรายการที่รองรับ");
     }
@@ -212,7 +225,7 @@ async function upload(req, res) {
       throw problem(400, "กรอกความถี่เป็นจำนวนบวกและเลือกวิธีเก็บเฟรมเพียงหนึ่งแบบ");
     }
   } else if (settings.frameCount === undefined) {
-    settings.frameRate = (isX4 ? {preview: 1, surface: 2, detail: 3} : {preview: 4, surface: 5, detail: 8})[mode];
+    settings.frameRate = selected.rate;
   }
   try { await access(python); } catch { throw problem(503, "ยังไม่ได้ตั้งค่า MLX บนเครื่องนี้ ดูขั้นตอน setup_mlx ใน README"); }
   const id = randomUUID();
@@ -313,6 +326,15 @@ async function handle(req, res) {
     if (job.stage !== "done" || !job.automatic?.hasReport) throw problem(404, "ไม่พบรายงาน");
     return publishedFile(req, res, path.join(jobs, parts[3]), "quality-report.md",
       "text/plain; charset=utf-8", {report: true, download: `report-${parts[3]}.md`});
+  }
+  if (req.method === "GET" && parts.length === 5 && parts[2] === "jobs" && idPattern.test(parts[3]) &&
+      ["observations", "source-review"].includes(parts[4])) {
+    const job = await readJob(parts[3], false);
+    const source = parts[4] === "source-review";
+    const available = source ? job.automatic?.hasSourceReview : job.automatic?.hasObservations;
+    if (job.stage !== "done" || !available) throw problem(404, "ไม่พบหลักฐานภาพต้นทาง");
+    return publishedFile(req, res, path.join(jobs, parts[3]), source ? "source-review.html" : "observation-proof.html",
+      "text/html; charset=utf-8", {report: true});
   }
   if (req.method === "GET" && parts.length === 6 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "live") {
     const folder = path.join(jobs, parts[3], "live");

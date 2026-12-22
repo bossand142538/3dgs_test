@@ -11,7 +11,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import pycolmap
 from PIL import Image
 from temporal_masks import with_neighbors
 
@@ -84,6 +83,10 @@ def segment(work):
                     flush=True,
                 )
 
+    from silhouette_review import review_masks
+
+    review_masks(work, photos, masks)
+
     def thumbnail(index):
         frame = cv2.imread(str(photos[index]), cv2.IMREAD_REDUCED_GRAYSCALE_4)
         if frame is None:
@@ -100,7 +103,7 @@ def segment(work):
             images = list(pool.map(thumbnail, range(begin, end)))
             original = masks[begin:end]
 
-            def save(i):
+            def save(i, images=images, original=original, begin=begin, end=end):
                 photo = photos[i]
                 with Image.open(photo) as image:
                     size = image.size
@@ -132,6 +135,9 @@ def undistort_map(camera, target):
 
 
 def undistort(work):
+    # Keep PyTorch and COLMAP OpenMP runtimes in separate processes.
+    import pycolmap
+
     cv2.setNumThreads(1)
     src = pycolmap.Reconstruction(work / (work / "sparse-model.txt").read_text().strip())
     model = pycolmap.Reconstruction(work / "colmap/sparse")

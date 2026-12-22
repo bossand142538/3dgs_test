@@ -31,6 +31,27 @@ def intersect_sphere(directions, eye, center, radius):
     return offset + directions * distance[:, None]
 
 
+def measured_cells(xyz, colors, ids, radius):
+    """Pick an actual ray and its own RGB from each supported angular cell."""
+    bins = np.floor(xyz / (0.013 * radius)).astype(np.int32)
+    _, cell = np.unique(bins, axis=0, return_inverse=True)
+    _, keep = np.unique(np.stack([cell, ids], axis=1), axis=0, return_index=True)
+    cell = cell[keep]
+    count = np.bincount(cell)
+    rgb = colors[keep].astype(float)
+    # Use the mean only to rank the observed candidates. Keep position
+    # and colour from a single exposure, including near a silhouette.
+    avg = np.column_stack([np.bincount(cell, c) for c in rgb.T]) / count[:, None]
+    err = np.max(abs(rgb - avg[cell]), axis=1)
+    order = np.lexsort((err, cell))
+    _, first = np.unique(cell[order], return_index=True)
+    picked = order[first]
+    compatible = np.max(abs(rgb - rgb[picked[cell]]), axis=1) < 27
+    support = np.bincount(cell, weights=compatible).astype(int)
+    good = (support >= 3) & (support >= 0.65 * count)
+    return keep[picked[good]], support[good]
+
+
 def sky_shell(data, scene, training, points):
     if len(training) < 6 or any("/" in im.name for im in training):
         return None
@@ -40,7 +61,7 @@ def sky_shell(data, scene, training, points):
     center = np.median(cameras, axis=0)
     extent = np.linalg.norm(cameras - center, axis=1).max()
     depth = np.percentile(np.linalg.norm(points - center, axis=1), 96)
-    # The MLX renderer uses a far plane of 100 COLMAP units.
+    # Keep this colour-only sky approximation inside the original preview range.
     radius = min(88 - extent, max(4.5 * extent, 2.4 * depth))
     if not (1.5 * extent < radius and depth < radius):
         return None
@@ -73,30 +94,17 @@ def sky_shell(data, scene, training, points):
         return None
     xyz, colors, ids, areas = zip(*views, strict=True)
     xyz, colors, ids = map(np.concatenate, (xyz, colors, ids))
-    # Keep at most one vote per capture per cell. Require at least two
-    # observations and suppress inconsistent colors at silhouettes.
-    bins = np.floor(xyz / (0.013 * radius)).astype(np.int32)
-    _, cell = np.unique(bins, axis=0, return_inverse=True)
-    _, keep = np.unique(cell * len(training) + ids, return_index=True)
-    cell = cell[keep]
-    count = np.bincount(cell)
-
-    def mean(a):
-        return np.column_stack([np.bincount(cell, c) for c in a[keep].T]) / count[:, None]
-
-    pos = mean(xyz)
-    rgb = mean(colors)
-    var = np.maximum(0, mean(colors.astype(float) ** 2) - rgb**2)
-    good = (count >= 2) & (np.max(var, axis=1) < 38**2)
-    if good.sum() < 200:
+    keep, support = measured_cells(xyz, colors, ids, radius)
+    if len(keep) < 200:
         return None
     return (
-        center + pos[good],
-        np.uint8(rgb[good].round()),
+        center + xyz[keep],
+        colors[keep],
         dict(
             evidenceViews=len(views),
             radius=float(radius),
-            seeds=int(good.sum()),
+            seeds=len(keep),
+            minSupport=int(support.min()),
             medianSkyFraction=float(np.median(areas)),
         ),
     )

@@ -50,13 +50,29 @@ def mask_people(work, run, rig):
     run("merge-masks.log", *distant, "--merge")
 
 
-def size_for(camera, edge):
-    ratio = min(1, edge / max(camera.width, camera.height))
+def size_for(camera, edge, *, source_edge=None):
+    registered = max(camera.width, camera.height)
+    ratio = min(source_edge or registered, edge) / registered
     return tuple(max(2, 2 * round(side * ratio / 2)) for side in (camera.width, camera.height))
 
 
 def dimensions(size):
     return ("--size", str(size[0]), "--height", str(size[1]))
+
+
+def stereo_options(work, plan):
+    return (
+        "--work",
+        work,
+        *dimensions(plan.stereo),
+        "--stride",
+        str(plan.stride),
+        "--save-depth",
+        "--max-points",
+        str(plan.max_points),
+        *(["--near-pairs"] if plan.near_pairs else []),
+        *(["--loop-peers"] if plan.loop_peers else []),
+    )
 
 
 @dataclass
@@ -71,13 +87,19 @@ class Schedule:
     stride: int
     near_pairs: bool
     loop_peers: bool = False
+    detail_budget: int | None = None
+    original_views: bool = False
 
 
-def schedule(camera, rig, mode, edge, captures):
+def schedule(camera, rig, mode, edge, captures, *, source_edge=None, decoded=True):
     """Bound memory with progressive training; scale work down on short captures."""
-    high = mode == "detail"
+    ultra = mode == "ultra"
+    high = mode in ("detail", "ultra")
     quick = mode == "preview"
-    edge = edge or ((1152 if rig else 1600) if high else (704 if rig else 960))
+    if ultra:
+        edge = edge or (1792 if rig else 2880)
+    elif not edge:
+        edge = (1152 if rig else 1600) if high else (704 if rig else 960)
     base = size_for(camera, min(edge, 704 if rig else 960) if high else edge)
     depth = size_for(camera, (384 if quick else 512) if rig else (416 if quick else 640))
     units = captures * (5 if rig else 1)
@@ -85,10 +107,19 @@ def schedule(camera, rig, mode, edge, captures):
     steps = 1200 if quick else min(first_budget if high else 3400, max(1900, units * 12))
     detail = min(2880 if rig else 2300, max(900, units * 6)) if high else 0
     refine = 120 if quick else ((500 if rig else 520) if high else 300)
+    budget = None
+    if ultra:
+        # Recover original exposures only if frame numbers and PTS were logged.
+        # With older FFmpeg keep the calibrated photos and limit the raster grid.
+        detail = min(6200 if rig else 5200, max(1620, units * 12))
+        refine = min(960 if rig else 820, max(480, units * 2))
+        budget = 1380000 if rig else 1320000
+    native = ultra and decoded
+    limit = (1792 if rig else source_edge) if native else None
     return Schedule(
         depth,
         base,
-        size_for(camera, edge),
+        size_for(camera, edge, source_edge=limit),
         steps,
         detail,
         refine,
@@ -96,10 +127,12 @@ def schedule(camera, rig, mode, edge, captures):
         3 if quick else 1,
         high and not rig,
         high and rig,
+        budget,
+        native,
     )
 
 
-def train(work, plan, status, commands):
+def train(work, plan, status, commands, observations=None):
     initial = work / "training"
     data = work / "colmap-stereo"
     status("train", steps=plan.training_steps)
@@ -116,6 +149,8 @@ def train(work, plan, status, commands):
     )
     if not plan.detail_steps:
         return initial
+    if observations is not None:
+        observations.result()
     status("detail", steps=plan.detail_steps)
     training = work / "detail"
     checkpoint = initial / CHECKPOINT
@@ -128,6 +163,7 @@ def train(work, plan, status, commands):
             "--output",
             extra,
             *dimensions(plan.detail),
+            *(["--far-field"] if plan.loop_peers and plan.detail_budget else []),
             log="detail-seeds.log",
         )
         if json.loads((extra / "summary.json").read_text())["added"]:
@@ -145,7 +181,9 @@ def train(work, plan, status, commands):
         initial / "split.json",
         "--checkpoint",
         checkpoint,
-        *(["--training-depth", work / "stereo"] if plan.loop_peers else []),
+        *(["--training-depth", work / "stereo"] if plan.loop_peers or plan.near_pairs else []),
+        *(["--observations", work / "observations"] if plan.original_views else []),
+        *(["--detail-budget", str(plan.detail_budget)] if plan.detail_budget else []),
         log="detail.log",
     )
     return training
@@ -203,6 +241,7 @@ def evaluate(work, training, plan, status, commands):
             "--output",
             work / output,
             *dimensions((result["width"], result["height"])),
+            *(["--observations", work / "observations"] if plan.original_views else []),
             "--no-images",
             log=output + ".log",
         )
@@ -210,7 +249,7 @@ def evaluate(work, training, plan, status, commands):
 
     from x4.depth_retry import needs_repair, reduced_step, strength
 
-    # Keep the before/after cost of mandatory human removal and completion.
+    # Keep the before/after cost of mandatory person removal.
     # Depth fitting is judged only between models with the same repair.
     repair_metrics = None
     if needs_repair(result) or not result["applied"]:
@@ -250,6 +289,7 @@ def evaluate(work, training, plan, status, commands):
 
 
 def process(source, work, mode, probe, status, frame_count=None, resolution=None, frame_rate=None):
+    from capture_proof import record_inputs
     from distant_tracks import complete
     from scene_publication import publish
 
@@ -265,8 +305,11 @@ def process(source, work, mode, probe, status, frame_count=None, resolution=None
 
     commands = Commands(work)
     status("reconstruct")
+    # Keep the capture clock, masks and pose estimation identical between
+    # detail and ultra. The second pass only replaces the colour observations.
+    capture_mode = "detail" if mode == "ultra" else mode
     raw, sampled, fps = prepare(
-        source, work, mode, probe, commands, frame_count=frame_count, frame_rate=frame_rate
+        source, work, capture_mode, probe, commands, frame_count=frame_count, frame_rate=frame_rate
     )
     registered = raw.num_reg_frames()
     stats = dict(
@@ -281,28 +324,37 @@ def process(source, work, mode, probe, status, frame_count=None, resolution=None
     commands.seconds["distant-tracks"] = round(perf_counter() - tracking, 3)
     del raw
     camera = next(iter(scene.cameras.values()))
-    plan = schedule(camera, rig, mode, resolution, registered)
+    sensor = probe["streams"][0]
+    decoded = json.loads((work / "sampling.json").read_text()).get("clock") == "decoded"
+    plan = schedule(
+        camera, rig, mode, resolution, registered,
+        source_edge=max(sensor["width"], sensor["height"]), decoded=decoded,
+    )
     del camera, scene
     (work / "schedule.json").write_text(json.dumps(vars(plan), indent=2) + "\n")
     status("surface")
-    commands.script(
-        "stereo_seeds",
-        "--work",
-        work,
-        *dimensions(plan.stereo),
-        "--stride",
-        str(plan.stride),
-        "--save-depth",
-        "--max-points",
-        str(plan.max_points),
-        *(["--near-pairs"] if plan.near_pairs else []),
-        *(["--loop-peers"] if plan.loop_peers else []),
-    )
-    commands.script("add_seeds", work)
+    commands.script("stereo_seeds", *stereo_options(work, plan))
+    commands.script("add_seeds", work, *(["--measure-edges"] if plan.detail_steps else []))
+    record_inputs(work)
     prepared = perf_counter()
-    training = train(work, plan, status, commands)
+    # CPU resampling and video decode can overlap the coarse GPU stage.
+    # Wait for the timestamp checks before using any new observations.
+    with ThreadPoolExecutor(1) as pool:
+        views = None
+        if plan.original_views:
+            views = pool.submit(
+                commands, "observations.log", sys.executable, "-u", CODE / "detail_views.py",
+                "--source", source, "--work", work, "--output", work / "observations",
+                *dimensions(plan.detail),
+            )
+        training = train(work, plan, status, commands, views)
     trained = perf_counter()
     model, decision, report = evaluate(work, training, plan, status, commands)
+    commands(
+        "display.log", sys.executable, "-u", CODE / "display_sampling.py",
+        work, model / CHECKPOINT, training / "split.json", work / "display.json",
+        "--source-review", work / "source-review.html",
+    )
     commands(
         "render-audit.log",
         sys.executable,

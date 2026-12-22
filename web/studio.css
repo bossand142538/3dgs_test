@@ -176,7 +176,7 @@ dialog.dragging { outline: 3px dashed var(--accent) }
 #change { flex: none; font-size: 13px; text-decoration: underline; text-underline-offset: 4px }
 fieldset { padding: 0; min-width: 0; border: none; margin-top: 18px }
 legend, summary { font-weight: 600; padding: 0 }
-#scene-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 }
+#scene-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 1.4fr; gap: 8px; margin: 10px 0 }
 #scene-mode label { position: relative; cursor: pointer; flex-direction: column; justify-content: center; gap: 6px; padding: 12px 3px; font-size: 14px; font-weight: 550; border: 1px solid var(--line); border-radius: 12px }
 #scene-mode label:has(:checked) { color: var(--orange); border-color: var(--accent); background: #fff6f1 }
 #scene-mode label:has(:focus-visible) { outline: 2px solid var(--orange); outline-offset: 2px }
@@ -273,6 +273,10 @@ dd { text-align: right; font-weight: 600 }
   #gallery:not(.empty) .art { max-width: 148px }
   .description h2 { font-size: 16px }
   .angles button { flex-basis: 30px; min-height: 32px }
+}
+@media (max-width: 460px) {
+  #scene-mode { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #scene-mode label { flex-direction: row; padding: 10px 4px; gap: 5px }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important }

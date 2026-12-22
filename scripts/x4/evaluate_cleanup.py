@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from x4.stereo_seeds import capture, load_depth
-from x4.train_x4 import image_rgba, masked_loss
+from x4.train_x4 import image_rgba, masked_loss, with_observations
 
 
 def evaluation_views(cameras, split, audit):
@@ -67,15 +67,7 @@ def depth_errors(inverse, measured):
 def edge_agreement(reference, prediction, valid):
     """Contrast aligned with real edges. Unrelated sharpening noise gains no credit."""
 
-    def gradient(rgb):
-        gray = cv2.cvtColor(np.ascontiguousarray(rgb, dtype=np.float32), cv2.COLOR_RGB2GRAY)
-        return np.stack(
-            [
-                cv2.Sobel(gray, cv2.CV_32F, dx, dy, ksize=3, scale=0.125)
-                for dx, dy in ((1, 0), (0, 1))
-            ],
-            axis=-1,
-        )
+    from pixel_fidelity import gradient
 
     target = gradient(reference)
     actual = gradient(prediction)
@@ -143,6 +135,9 @@ def summarize(rows, label):
     if regions := region_summary(colors):
         metrics["region_psnr"] = regions
     if depth:
+        if "early_alpha_pixels" in depth[0]:
+            from x4.foreground_audit import summarize_weight
+            metrics.update(summarize_weight(depth))
         total = sum(row.get("depth_pixels", 0) for row in rows)
         for key in ("too_near", "too_far_or_missing", "missing"):
             count = sum(r[key + "_pixels"] for r in depth)
@@ -189,8 +184,8 @@ def save_panels(output, kind, name, panels, headers):
     return path.as_posix()
 
 
-def trajectory_scale(previous, current, held):
-    """Scale old depths to the new reconstruction using training lens positions only."""
+def trajectory_alignment(previous, current, held):
+    """Find the similarity from old to current coordinates using only training poses."""
     names = sorted(
         name
         for name in previous.keys() & current.keys()
@@ -199,12 +194,13 @@ def trajectory_scale(previous, current, held):
     if len(names) < 3:
         raise ValueError("Need at least three shared training positions to compare runs")
 
-    def centered(cameras):
+    def centers(cameras):
         poses = np.array([cameras[name].viewmat for name in names], dtype=np.float64)
-        centers = -np.einsum("nji,nj->ni", poses[:, :3, :3], poses[:, :3, 3])
-        return centers - centers.mean(axis=0)
+        return -np.einsum("nji,nj->ni", poses[:, :3, :3], poses[:, :3, 3])
 
-    before, after = centered(previous), centered(current)
+    before, after = centers(previous), centers(current)
+    origin, target = before.mean(0), after.mean(0)
+    before, after = before - origin, after - target
     if min(np.linalg.norm(before), np.linalg.norm(after)) < 1e-6:
         raise ValueError("Cannot estimate relative scale from stationary cameras")
     left, _, right = np.linalg.svd(before.T @ after)
@@ -215,11 +211,16 @@ def trajectory_scale(previous, current, held):
     relative_error = float(np.linalg.norm(rotated * scale - after) / np.linalg.norm(after))
     if not np.isfinite(relative_error) or relative_error > 0.03 or scale <= 0:
         raise ValueError("Camera trajectories do not align closely enough to compare depth")
-    return {
+    measurements = {
         "training_positions": len(names),
         "depth_scale": scale,
         "relative_error": relative_error,
     }
+    return measurements, origin, target, left @ right
+
+
+def trajectory_scale(previous, current, held):
+    return trajectory_alignment(previous, current, held)[0]
 
 
 def compare(
@@ -235,6 +236,9 @@ def compare(
     baseline_split=None,
     height=None,
     same_sensor=False,
+    observations=None,
+    labels=None,
+    opacity_audit=False,
 ):
     import mlx.core as mx
     from refine_room import camera_batch_arrays, image_to_u8, load_colmap_scene, render
@@ -253,6 +257,9 @@ def compare(
     scene = load_colmap_scene(data, 1, size, height, normalize_world_space=False)
     cameras = {cam.image_name: cam for cam in scene.cameras}
     rgb_names, depth_names = evaluation_views(cameras, saved, audit)
+    scored = rgb_names
+    if labels:
+        rgb_names = set(saved["withheld"]) - set(saved["fully_masked_views"])
     if (baseline_work is None) != (baseline_split is None):
         raise ValueError("Comparing runs requires both baseline-work and baseline-split")
     original = cameras
@@ -264,20 +271,24 @@ def compare(
         )
         original = {cam.image_name: cam for cam in old.cameras}
         previous = json.loads(baseline_split.read_text())
-        if evaluation_views(original, previous, audit) != (rgb_names, depth_names):
+        if evaluation_views(original, previous, audit) != (scored, depth_names):
             raise ValueError("Models must have the same held-out evaluation views")
+        if labels and set(previous["withheld"]) - set(previous["fully_masked_views"]) != rgb_names:
+            raise ValueError("Different sets of usable physical captures in the benchmark")
         if same_sensor:
-            from sensor_comparison import SensorComparison
+            from sensor_comparison import RigComparison, SensorComparison
 
             for root in (work, baseline_work):
                 if output.resolve().is_relative_to(root.resolve().parent):
                     raise ValueError("Store the comparison outside both jobs")
             first = min(rgb_names)
-            sensor = SensorComparison(
+            comparison = RigComparison if "/" in first else SensorComparison
+            sensor = comparison(
                 (baseline_work, original[first].K),
                 (work, cameras[first].K),
                 (size, height),
                 audit["size"],
+                observations=observations,
             )
         for name in rgb_names | depth_names:
             current, prior = cameras[name], original[name]
@@ -285,12 +296,20 @@ def compare(
                 if not np.allclose(current.K, cameras[first].K) or not np.allclose(
                     prior.K, original[first].K
                 ):
-                    raise ValueError("Perspective intrinsics must be fixed within each job")
+                    raise ValueError("Virtual camera intrinsics must be fixed within each job")
             elif not np.allclose(current.K, prior.K) or (
                 Path(current.image_path).read_bytes() != Path(prior.image_path).read_bytes()
             ):
                 raise ValueError(f"Source view or calibration differs for {name}")
         alignment = trajectory_scale(original, cameras, set(audit["holdout_times"]))
+    if observations:
+        refs = [cameras[name] for name in rgb_names | depth_names]
+        for view in with_observations(refs, observations, (size, height)):
+            cameras[view.image_name] = view
+    if labels:
+        from region_quality import regions_for, score_regions, summarize_regions
+
+        load_regions = regions_for(labels, data, saved, rgb_names, (size, height), sensor)
     mx.set_cache_limit(2 * 1024**3)
     models = {}
     for label, path in (("baseline", baseline), ("enhanced", enhanced)):
@@ -312,6 +331,7 @@ def compare(
         photos = [rgba[..., :3]]
         measured = None
         regions = None
+        semantic = load_regions(name) if labels and name in rgb_names else None
         if name in depth_names:
             w, h = audit["size"]
             measured = load_depth(audit_dir, camera, (w, h), (size, height))
@@ -338,7 +358,10 @@ def compare(
                     pred = mx.array(sensor.project(label, pred[0])[None])
                 mask = target[..., 3:4]
                 mse = mx.mean(mx.square(pred - target[..., :3]) * mask) / mx.mean(mask)
-                ssim = masked_loss(pred, target, 0.2, 11)["ssim"]
+                # The two remaps have different pixels outside the shared sensor.
+                # Give boundary windows identical excluded context in both runs.
+                context = mx.where(mask > 0.5, pred, 0.5) if sensor is not None else pred
+                ssim = masked_loss(context, target, 0.2, 11)["ssim"]
                 mx.eval(mse, ssim)
                 scores["psnr"] = float(-10 * np.log10(max(mse.item(), 1e-12)))
                 scores["ssim"] = ssim.item()
@@ -347,6 +370,8 @@ def compare(
                 scores["aligned_edge_fraction"] = edge_agreement(ref, estimate, rgba[:, :, 3] > 0)
                 if regions is not None:
                     scores["regions"] = regional_error(regions, ref, estimate)
+                if semantic is not None:
+                    scores["semantic"] = score_regions(ref, estimate, rgba[:, :, 3] > 0, semantic)
             if images:
                 photos.append(image_to_u8(np.asarray(pred[0])))
             if measured is not None:
@@ -356,6 +381,16 @@ def compare(
                     depth = sensor.project(label, depth, depth=True)
                 stats, near = depth_errors(depth / scale, measured)
                 scores.update(stats)
+                if opacity_audit:
+                    from x4.foreground_audit import foreground_weight
+
+                    uv = sensor.depth[label] if sensor is not None else None
+                    cutoffs = measured
+                    if sensor is not None and label == "baseline" and sensor.z_ratio is not None:
+                        cutoffs = measured * sensor.z_ratio
+                    scores.update(foreground_weight(
+                        model,proxy,view,k,(size,height),cutoffs,scale,uv
+                    ))
                 if images:
                     overlay = evidence.copy()
                     overlay[near] = [255, 54, 20]
@@ -405,10 +440,31 @@ def compare(
         summary["baseline_alignment"] = {**alignment, "split": str(baseline_split)}
     if sensor is not None:
         summary["rgb_rule"] = (
-            "Same raw exposures and intersection of both masks, each render mapped to sensor "
-            "pixel centers with its own calibration. Depth compared along the new stereo rays."
+            "Same recorded exposures and intersection of both masks. Unobserved pixels "
+            "use identical neutral context for SSIM. Depth compared along the new stereo rays."
         )
         summary.pop("region_rule")
+    if opacity_audit:
+        summary["early_alpha_rule"]=(
+            "Pooled visible opacity at Z < 80% of measured stereo Z, as a percentage "
+            "of valid pixels. Thresholds bracket each cutoff to within 2.5% at stereo "
+            "resolution. Transparency is weighted by actual transmittance."
+        )
+    if observations:
+        summary["observations"] = str(observations)
+        summary["rgb_rule"] = (
+            "Directly decoded exposures on the current rectified grid. "
+            + (summary["rgb_rule"] if sensor is not None else "")
+        ).strip()
+    if labels:
+        summary["semantic_rule"] = (
+            "All usable held-out views. Pooled masked pixels by predicted ADE20K class. "
+            "False edges are strong gradients on low-gradient reference pixels. Reporting only."
+        )
+        for section in [summary, summary["selection"], summary["test"]]:
+            selected = set(section.get("times", audit["holdout_times"]))
+            subset = [r for r in rows if capture(r["name"]) in selected]
+            section["semantic"] = {key: summarize_regions(subset, key) for key in models}
     tmp = output / "metrics.json.tmp"
     tmp.write_text(json.dumps(dict(**summary, views=rows), indent=2, allow_nan=False) + "\n")
     tmp.replace(output / "metrics.json")
@@ -436,6 +492,9 @@ if __name__ == "__main__":
         dest="images",
         help="Only write metrics.json for repeated comparisons",
     )
+    parser.add_argument("--opacity-audit", action="store_true")
+    parser.add_argument("--observations", type=Path, help="Use the re-decoded photometric grid")
+    parser.add_argument("--labels", type=Path, help="Measure all held-out semantic regions for reporting")
     args = parser.parse_args()
     if args.size <= 0:
         parser.error("The render size must be positive")

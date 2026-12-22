@@ -1,4 +1,4 @@
-"""Small gaps can be bridged on one plane without joining two different surfaces."""
+"""A local tangent must never supply a missing or altered stereo range."""
 import sys
 import unittest
 from pathlib import Path
@@ -17,8 +17,18 @@ class PlaneCompletionTest(unittest.TestCase):
         depth[43:55, 43:55] = 0
         x, y, estimate, _ = plane_samples(depth)
         gap = depth[y, x] == 0
-        self.assertGreater(np.count_nonzero(gap), 0)
-        np.testing.assert_allclose(estimate[gap], actual[y[gap], x[gap]], rtol=1e-5)
+        self.assertGreater(len(estimate), 0)
+        self.assertFalse(gap.any())
+        np.testing.assert_array_equal(estimate, actual[y, x])
+
+    def test_orientation_fit_does_not_change_measured_range(self):
+        depth = np.ones((100,100))
+        depth[8::9,8::9] += .012
+        depth[20,20] = np.nan
+        x,y,z,_ = plane_samples(depth)
+        self.assertTrue(np.isfinite(z).all())
+        self.assertTrue(np.any(z>1))
+        np.testing.assert_array_equal(z,depth[y,x])
 
     def test_depth_step_and_unbounded_region(self):
         depth = np.ones((100, 100))

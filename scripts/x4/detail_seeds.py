@@ -22,10 +22,14 @@ CHECKPOINT = "trained_model_params.npz"
 def textured(depth, valid, gradient, seed, slots=2450):
     """Pick local texture peaks in a neighbourhood with consistent observed depth."""
     kernel = np.ones((3, 3), np.uint8)
-    count = cv2.filter2D((depth > 0).astype(np.uint8), -1, kernel)
-    near = cv2.erode(np.where(depth > 0, depth, np.float32(1e20)), kernel)
-    far = cv2.dilate(depth, kernel)
-    stable = (depth > 0) & (count >= 5) & (far < near * 1.065) & valid
+    observed = valid & np.isfinite(depth) & (depth > 0)
+    # Reflecting the border can count an observation more than once.
+    count = cv2.boxFilter(
+        observed.astype("u1"), -1, (3, 3), normalize=False, borderType=cv2.BORDER_CONSTANT
+    )
+    near = cv2.erode(np.where(observed, depth, np.float32(1e20)), kernel)
+    far = cv2.dilate(np.where(observed, depth, 0.0), kernel)
+    stable = observed & (count >= 5) & (far < near * 1.065)
     rng = np.random.default_rng(seed)
     score = np.where(stable, gradient, 0) * (
         0.85 + 0.30 * rng.random(depth.shape, dtype=np.float32)
@@ -191,7 +195,7 @@ def extend(arrays, new):
     ]
 
 
-def prepare(work, output, size):
+def prepare(work, output, size, far_field=False):
     from refine_room import FILE_FIELDS, model_from
     from studio_checkpoint import save_checkpoint
 
@@ -201,6 +205,12 @@ def prepare(work, output, size):
     with np.load(base / CHECKPOINT) as ck:
         arrays = [ck[k] for k in FILE_FIELDS]
         active, maximum = int(ck["active_sh_degree"]), int(ck["max_sh_degree"])
+    initial = arrays[0].shape[1]
+    sky = None
+    if not (work / "moving").is_dir():
+        from x4.sky_geometry import prepare_sky
+
+        arrays, sky = prepare_sky(work, arrays, evidence=output / "sky-evidence.npz")
     points = arrays[0][0]
     # Reserve headroom for learning new detail at directions without triangulated depth.
     if (work / "moving").is_dir():
@@ -208,11 +218,27 @@ def prepare(work, output, size):
     else:
         limit = max(0, min(140000, round(0.38 * len(points)), 550000 - len(points)))
     new = collect(work, size, points, limit)
-    stats = dict(normalize_world_space=False, steps=0, size=size, input=len(points), added=len(new))
+    stats = dict(normalize_world_space=False, steps=0, size=size, input=initial, added=len(new))
+    if sky is not None:
+        stats["sky"] = sky
+        stats["removed"] = sky["removed"]
+        stats["added"] += sky["added"]
+    arrays = extend(arrays, new) if len(new) else arrays
     if len(new):
         stats["medianSeparationPx"] = float(np.median(new[:, 8]))
         stats["oriented"] = int((np.linalg.norm(new[:, 10:13], axis=1) > 0.95).sum())
-        model = model_from(extend(arrays, new))
+    if far_field:
+        from x4.far_field import seed_background
+
+        budget = 180000 if max(size) > 1152 else 95000
+        arrays, background = seed_background(work, arrays, size, budget)
+        stats["farField"] = background
+        stats["added"] += background["added"]
+    stats["total"] = int(arrays[0].shape[1])
+    if stats["total"] != initial + stats["added"] - stats.get("removed", 0):
+        raise ValueError("Inconsistent coarse and detail point counts")
+    if stats["added"]:
+        model = model_from(arrays)
         save_checkpoint(output / CHECKPOINT, model, "sh", active, maximum, stats)
     (output / "summary.json").write_text(json.dumps(stats, allow_nan=False, indent=2) + "\n")
     print(json.dumps(stats), flush=True)
@@ -224,5 +250,6 @@ if __name__ == "__main__":
     cli.add_argument("--output", type=Path, required=True)
     cli.add_argument("--size", type=int, required=True)
     cli.add_argument("--height", type=int, required=True)
+    cli.add_argument("--far-field", action="store_true")
     args = cli.parse_args()
-    prepare(args.work, args.output, (args.size, args.height))
+    prepare(args.work, args.output, (args.size, args.height), args.far_field)

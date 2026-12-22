@@ -1,0 +1,99 @@
+"""Bind the actual training images, masks, geometry and depth to a new Studio run."""
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+from verify_scene import digest, file_record, write_json
+from x4.stereo_seeds import capture
+
+NAME = "training-inputs.json"
+
+
+def inputs(work):
+    """Inventory only the data consumed by this run, before any model is fitted."""
+    import pycolmap
+
+    root = work.resolve()
+    data = root / "colmap-stereo"
+    init = json.loads((data / "initialization.json").read_text())
+    held = set(init["holdoutTimes"])
+    photos = root / "colmap/images"
+    masks = root / "colmap/masks"
+    if (data / "images").resolve() != photos:
+        raise ValueError("The initial trainer must use this run's original rectified photos")
+    folders = [photos, masks, root / "colmap/sparse", data / "sparse", root / "stereo"]
+    if (root / "moving").is_dir():
+        folders += [root / f for f in ("raw", "moving", "sfm/sparse")]
+        if (root / "sfm/lens-review.json").is_file():
+            from x4.refine_lenses import verify
+
+            verify(root / "sfm", held)
+    else:
+        folders += [root / "frames", root / (root / "sparse-model.txt").read_text().strip()]
+    if init.get("observedEdges") is not None:
+        folders.append(root / "occlusion-observations")
+    names = {"sampling.json", "colmap-stereo/initialization.json"}
+    if (root / "silhouette-review.json").is_file():
+        names.add("silhouette-review.json")
+        folders.append(root / "feature-masks")
+    if (root / "loop-closure.json").is_file():
+        names.update(("loop-closure.json", "registration.json", "sparse-model.txt"))
+    for name in ("sfm/calibrated-rig.json", "sfm/factory-rig.json", "sfm/lens-review.json"):
+        if (root / name).is_file():
+            names.add(name)
+    if (root / "sfm/factory-sparse").is_dir():
+        folders.append(root / "sfm/factory-sparse")
+    for folder in folders:
+        if not folder.resolve().is_relative_to(root) or not folder.is_dir():
+            raise ValueError(f"Missing capture data or external path at {folder}")
+        for f in folder.rglob("*"):
+            if f.name.startswith(".") or f.name == "proof.json" or not f.is_file():
+                continue
+            names.add(f.relative_to(root).as_posix())
+
+    def item(name):
+        f = root / name
+        if not f.resolve().is_relative_to(root):
+            raise ValueError(f"External file in training inputs: {name}")
+        return name, file_record(f)
+
+    # Each mask either directly references the original or was derived inside
+    # this job. No other job's data, even if it has the same capture numbers.
+    model = pycolmap.Reconstruction(data / "sparse")
+    frames = sorted(im.name for im in model.images.values())
+    if not frames:
+        raise ValueError("Missing rectified photographs")
+    for name in frames:
+        if "colmap/images/" + name not in names:
+            raise ValueError("Registered view has no recorded photograph")
+        names.add("colmap-stereo/masks/" + name + ".png")
+    with ThreadPoolExecutor(3) as pool:
+        values = dict(pool.map(item, sorted(names)))
+    for name in frames:
+        mask = "masks/" + name + ".png"
+        if capture(name) in held and values["colmap-stereo/" + mask] != values["colmap/" + mask]:
+            raise ValueError("A withheld mask changed during training preparation")
+    return dict(photos=len(frames), heldOut=sorted(held), files=values)
+
+
+def record_inputs(work):
+    path = work / NAME
+    if path.exists():
+        raise FileExistsError("Refusing to replace the input manifest")
+    write_json(path, inputs(work))
+
+
+def verify_inputs(work):
+    path = work / NAME
+    if path.is_symlink():
+        raise ValueError("Missing local record of training inputs")
+    expected = json.loads(path.read_text())
+    observed = inputs(work)
+    if expected != observed:
+        raise ValueError("Training inputs changed after preparation")
+    split = json.loads((work / "training/split.json").read_text())
+    if observed["heldOut"] != sorted(split["holdout_capture_indices"]):
+        raise ValueError("Training and preparation reserved different exposures")
+    return dict(
+        manifestSHA256=digest(path), photos=observed["photos"], files=len(observed["files"])
+    )

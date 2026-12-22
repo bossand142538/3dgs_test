@@ -7,6 +7,7 @@ import numpy as np
 import pycolmap
 from export_scene import camera_shot, export_model, write_metadata
 from source_clock import capture_times
+from x4.active_region import FAR_CLIP
 from x4.render_flight import render_thumbnails
 from x4.stereo_seeds import capture
 
@@ -46,7 +47,7 @@ def choose_views(views, rig, people):
         keys = np.linspace(0, len(group) - 1, min(slots, len(group))).round().astype(int)
         indices = set(keys.tolist())
 
-        def area(im):
+        def area(im, direction=direction):
             name = f"{direction[0]}/{Path(im.name).name}" if rig else im.name
             return people.get(name, 0)
 
@@ -64,7 +65,11 @@ def publish(source, work, model, probe, fps, stats, steps, decision, report, com
     duration = float(probe["format"]["duration"])
     stream = probe["streams"][0]
     quality = decision["test"]
-    variant = export_model(model, report, scene, "model")
+    seed_path = work / "detail-seeds/summary.json"
+    variant = export_model(model, report, scene, "model", precise=seed_path.is_file())
+    seeds = json.loads(seed_path.read_text()) if seed_path.is_file() else {}
+    captures = work / "observations/summary.json"
+    native = json.loads(captures.read_text()) if captures.is_file() else {}
     variant.update(
         id="automatic",
         label="อัตโนมัติ",
@@ -87,7 +92,8 @@ def publish(source, work, model, probe, fps, stats, steps, decision, report, com
     selected = choose_views(views, rig, people)
     times = capture_times(json.loads((work / "sampling.json").read_text()))
     checkpoint = model / "trained_model_params.npz"
-    thumbnails = render_thumbnails(checkpoint, registered, selected, side=720)
+    display = json.loads((work / "display.json").read_text())["settings"]
+    thumbnails = render_thumbnails(checkpoint, registered, selected, side=720, display=display)
     shots = []
     for im, thumbnail in zip(selected, thumbnails, strict=True):
         target = (
@@ -123,16 +129,20 @@ def publish(source, work, model, probe, fps, stats, steps, decision, report, com
         "--out-dir",
         scene,
         "--automatic",
+        "--display",
+        work / "display.json",
         "--view",
         "a_mid" if rig else ".",
         "--seconds",
         str(float(seconds)),
         "--long-edge",
-        str(min(1600, max(960, int(1.25 * variant["evalSize"])))),
+        str(1920 if (work / "observations").is_dir() else min(1600, max(960, int(1.25 * variant["evalSize"])))),
     )
     if not (scene / "preview.mp4").is_file():
         raise RuntimeError("Camera preview was not generated")
     repair = report["occlusionRepair"]
+    initialization = json.loads((work / "colmap-stereo/initialization.json").read_text())
+    measured = initialization.get("observedEdges", {})
     info = dict(
         title=source.stem,
         walk=walk,
@@ -144,6 +154,7 @@ def publish(source, work, model, probe, fps, stats, steps, decision, report, com
         shots=shots,
         focus=focus.tolist(),
         radius=radius,
+        farClip=FAR_CLIP,
         up=up.tolist(),
         stats=stats,
         video=dict(
@@ -151,6 +162,7 @@ def publish(source, work, model, probe, fps, stats, steps, decision, report, com
         ),
         automatic=dict(
             camera="x4" if rig else "perspective",
+            display=display,
             renderedViewsOnly=True,
             detectedVolumes=len(repair["volumes"]),
             removedSplats=repair["removed"],
@@ -158,6 +170,13 @@ def publish(source, work, model, probe, fps, stats, steps, decision, report, com
             estimatedFloorSeeds=repair["interpolatedFloor"],
             estimatedSurfaceSeeds=repair["interpolatedSurfaces"],
             estimatedBackgroundSeeds=repair["interpolatedBackground"],
+            personFilter=repair["mode"],
+            observedEdgeSeeds=measured.get("added", 0),
+            observedEdgePixels=measured.get("releasedPixels", 0),
+            distantSkySeeds=seeds.get("sky", {}).get("added", 0),
+            distantSceneSeeds=seeds.get("farField", {}).get("added", 0),
+            trainingGrid=[report["width"], report["height"]],
+            verifiedViews=native.get("views", 0),
             selectedStage=decision["checkpoint"],
         ),
     )

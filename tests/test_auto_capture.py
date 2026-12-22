@@ -109,6 +109,8 @@ class SamplingTests(unittest.TestCase):
         jump = dict(stats, peakRelativeMotion=25)
         self.assertTrue(reliable(stats))
         self.assertFalse(reliable(jump))
+        self.assertFalse(reliable(dict(stats, minimumLandmarks=0)))
+        self.assertTrue(reliable(dict(stats, minimumLandmarks=16)))
         self.assertGreater(rank(stats), rank(jump))
         pairs = match_pairs(list(range(121)))
         self.assertIn((0, 120), pairs)

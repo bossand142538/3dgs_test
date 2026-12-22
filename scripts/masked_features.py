@@ -21,7 +21,20 @@ def filter_rows(mask, shape, points, descriptors):
     return points[valid], descriptors[valid]
 
 
-def apply_masks(database, folder, expected):
+def ordered_observations(points, descriptors):
+    """Metal may emit the same SIFT observations in different workgroup order."""
+    if not len(points):
+        return points, descriptors
+    if not np.isfinite(points).all():
+        raise ValueError("Invalid SIFT geometry")
+    # Keep the descriptor next to its observation. Break exact keypoint ties by
+    # content so vocabulary sampling and RANSAC see a repeatable sequence.
+    tie = np.ascontiguousarray(descriptors).view("V128").reshape(-1)
+    order = np.lexsort((tie, *points.T[::-1]))
+    return points[order], descriptors[order]
+
+
+def apply_masks(database, folder, expected, *, canonical=False):
     """Commit all masks together in a private database, before any matching."""
     if not database.is_file() or not expected:
         raise ValueError("Missing SIFT database or image list")
@@ -56,7 +69,9 @@ def apply_masks(database, folder, expected):
                 original.append(np.frombuffer(data or b"", dtype).reshape(n, k))
             points, descriptors = filter_rows(mask, (h, w), *original)
             total += len(original[0])
-            if len(original[0]) == len(points):
+            if canonical:
+                points, descriptors = ordered_observations(points, descriptors)
+            elif len(original[0]) == len(points):
                 continue
             removed += len(original[0]) - len(points)
             for table, values in (("keypoints", points), ("descriptors", descriptors)):

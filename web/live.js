@@ -3,6 +3,7 @@ import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+import { trainedProjection } from "./display-sampling.js";
 
 const el = id => document.getElementById(id);
 const job = new URLSearchParams(location.search).get("job");
@@ -104,7 +105,7 @@ function createView(meta, geometry, renderer) {
   return {
     async update(model) {
       if (!spark) {
-        spark = new SparkRenderer({ renderer, onDirty: draw, accumExtSplats: true });
+        spark = new SparkRenderer({ renderer, onDirty: draw, accumExtSplats: true, ...trainedProjection });
         scene.add(spark);
       }
       const next = new SplatMesh({ url: root + model.file, extSplats: true, raycastable: false });

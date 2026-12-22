@@ -326,15 +326,20 @@ def boundary_points(frame, v):
     return frame.world(np.concatenate(rings))
 
 
-def training_masks(base, output, scene, held, frame, volumes):
+def training_masks(base, output, scene, held, frame, volumes, *, approved=None):
     """Protect missed outlines. Keep original holdout masks byte-identical."""
     from concurrent.futures import ThreadPoolExecutor
 
     source = base / "masks"
+    rig = (base.parent / "moving").is_dir()
     if not volumes:
         output.symlink_to(source, target_is_directory=True)
-        return 0
+        return 0, 0, 0
     shapes = [boundary_points(frame, v) for v in volumes]
+    if approved:
+        from x4.occlusion_evidence import mask_evidence, sensor_coverage
+
+        coverage = sensor_coverage(base.parent, scene, approved)
 
     def project_mask(im):
         src = source / (im.name + ".png")
@@ -342,7 +347,7 @@ def training_masks(base, output, scene, held, frame, volumes):
         dest.parent.mkdir(parents=True, exist_ok=True)
         if capture(im.name) in held:
             dest.symlink_to(src)
-            return 0
+            return 0, 0, 0
         cam = scene.cameras[im.camera_id]
         pose = im.cam_from_world().matrix()
         mask = None
@@ -380,12 +385,25 @@ def training_masks(base, output, scene, held, frame, volumes):
                 continue
             mask[added] = 0
             extended += amount
-        if extended:
+        recovered = 0
+        if approved and capture(im.name) in approved:
+            permission = mask_evidence(im, cam, approved, rig)
+            if permission.any():
+                if mask is None:
+                    mask = cv2.imread(str(src), 0)
+                    if mask is None:
+                        raise FileNotFoundError(src)
+                # Only release locally measured pixels. Neither substitute
+                # their RGB nor change evaluation masks or source masks.
+                allowed = (permission > 0) & (mask == 0) & coverage(im)
+                recovered = int(allowed.sum())
+                mask[allowed] = 255
+        if extended or recovered:
             if not cv2.imwrite(str(dest), mask):
                 raise OSError(dest)
-            return 1
+            return int(extended > 0), int(recovered > 0), recovered
         dest.symlink_to(src)
-        return 0
+        return 0, 0, 0
 
     with ThreadPoolExecutor(4) as pool:
-        return sum(pool.map(project_mask, scene.images.values()))
+        return tuple(map(sum, zip(*pool.map(project_mask, scene.images.values()))))

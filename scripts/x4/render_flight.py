@@ -21,12 +21,13 @@ WORK = HERE.parent
 sys.path.insert(0, str(WORK.parent / ".tools/gsplat-mlx/scripts/test"))
 sys.path.insert(0, str(WORK))
 from source_clock import capture_times  # noqa: E402
+from x4.active_region import display_variance, render_full as render_sh_model  # noqa: E402
 
 
-def render_thumbnails(checkpoint, scene, images, side=440):
+def render_thumbnails(checkpoint, scene, images, side=440, *, display=None):
     """Keep source photographs out of the gallery and the standalone viewer."""
     import mlx.core as mx
-    from scanner_points_training_utils import image_to_u8, render_sh_model
+    from scanner_points_training_utils import image_to_u8
     from train_360_points_multiview_3dgs_mlx import load_sh_checkpoint
 
     mx.set_cache_limit(1024**3)
@@ -52,6 +53,7 @@ def render_thumbnails(checkpoint, scene, images, side=440):
             height,
             16,
             degree,
+            preblur=display_variance(k, display),
         )
         yield Image.fromarray(image_to_u8(np.asarray(result["render_colors"][0])))
 
@@ -200,6 +202,7 @@ def main():
     parser.add_argument("--fps", type=int, default=24)
     parser.add_argument("--automatic", action="store_true")
     parser.add_argument("--long-edge", type=int, default=1440)
+    parser.add_argument("--display", type=Path)
     args = parser.parse_args()
     if args.seconds <= 0 or args.fps <= 0 or not 15 <= args.hfov <= 140:
         parser.error("Invalid duration, frame rate, or horizontal field of view.")
@@ -246,13 +249,15 @@ def main():
         )
 
     import mlx.core as mx
-    from scanner_points_training_utils import image_to_u8, render_sh_model
+    from scanner_points_training_utils import image_to_u8
     from train_360_points_multiview_3dgs_mlx import load_sh_checkpoint
 
     mx.set_cache_limit(1024**3)
     with np.load(args.checkpoint) as saved:
         degree = int(saved["active_sh_degree"])
     model = load_sh_checkpoint(args.checkpoint, degree)
+    filter_spec = json.loads(args.display.read_text())["settings"] if args.display else None
+    variance = display_variance(intrinsics, filter_spec)
     ks = mx.array(intrinsics[None, None, ...])
     screen_points = mx.zeros((1, 1, model.means.shape[1], 2), dtype=mx.float32)
     contact_at = np.linspace(0, nframes - 1, 6).round().astype(int).tolist()
@@ -312,6 +317,7 @@ def main():
                     height,
                     16,
                     degree,
+                    preblur=variance,
                 )
                 # Materialize on the MLX thread. Only NumPy pixels cross to the encoder.
                 yield np.asarray(render["render_colors"][0])
@@ -343,6 +349,8 @@ def main():
             source="Native Gaussian checkpoint rendered at interpolated novel poses",
             checkpoint=args.checkpoint.name,
             automatic=args.automatic,
+            display=filter_spec,
+            preblur=variance,
             guidance=guidance,
             frames=nframes,
             fps=args.fps,
