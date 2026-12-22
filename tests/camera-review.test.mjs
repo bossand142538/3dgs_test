@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { cameraReview } from "../web/camera-review.js";
+import { cameraReview, hasCaptureClock } from "../web/camera-review.js";
 
 test("only compare selected trajectories on the same test pairs with intact evidence", async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "pose-test-"));
@@ -31,4 +31,20 @@ test("only compare selected trajectories on the same test pairs with intact evid
   await save("sfm/pose-support.json", { applied: true, before: { captures: 69 }, after: { captures: 76 }, extra: { selected: 20 } });
   await save("sfm/lens-review.json", { applied: true, reservedTracks: 901 });
   assert.deepEqual(await cameraReview(dir, evidence), { recovered: { added: 7, support: 20 }, lensTracks: 901 });
+});
+
+test("only show an inspector for decoded exposure times", async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "clock-test-"));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const file = path.join(dir, "sampling.json");
+  const data = Buffer.from(JSON.stringify({ clock: "decoded" }));
+  const evidence = { "sampling.json": { bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") } };
+  assert.equal(await hasCaptureClock(dir), false);
+  await writeFile(file, data);
+  assert.equal(await hasCaptureClock(dir, evidence), true);
+  const other = Buffer.from(JSON.stringify({ clock: "nominal" }));
+  await writeFile(file, other);
+  assert.equal(await hasCaptureClock(dir, evidence), false);
+  evidence["sampling.json"].sha256 = createHash("sha256").update(other).digest("hex");
+  assert.equal(await hasCaptureClock(dir, evidence), false);
 });

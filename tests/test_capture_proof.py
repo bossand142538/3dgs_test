@@ -53,6 +53,25 @@ class TrainingInputsTest(unittest.TestCase):
             (w / "frames" / name).write_bytes(b"sensor")
         model.write(w / "colmap-stereo/sparse")
 
+    def test_camera_path_comes_from_recorded_training_cameras_and_times(self):
+        w = self.work
+        (w / "sampling.json").write_text(json.dumps(dict(
+            indices=[1, 2], selected=2, sourceFrames=[1, 4], times=[0, 0.125], clock="decoded",
+        )))
+        record_inputs(w)
+        self.assertEqual(verify_inputs(w)["photos"], 2)
+        file = w / "camera-track.json"
+        path = json.loads(file.read_text())
+        self.assertEqual(path["sourceFrames"], [1, 4])
+        self.assertEqual(path["cameras"][0]["principalPoint"], [0.5, 0.5])
+        path["cameras"][0]["position"][0] += 1
+        file.write_text(json.dumps(path))
+        with self.assertRaisesRegex(ValueError, "camera path"):
+            verify_inputs(w)
+        file.unlink()
+        with self.assertRaisesRegex(ValueError, "changed"):
+            verify_inputs(w)
+
     def test_before_and_after_preparation_inputs_must_match(self):
         w = self.work
         record_inputs(w)

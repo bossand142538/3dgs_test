@@ -9,7 +9,27 @@ from x4.stereo_seeds import capture
 NAME = "training-inputs.json"
 
 
-def inputs(work):
+def record_path(root, model, create):
+    """Use the trainer's registered cameras, never preview interpolation or extrapolation."""
+    from live_scene import camera_records
+
+    path = root / "camera-track.json"
+    if not create and not path.exists():
+        return False  # Older input manifests did not include the inspector.
+    sample = json.loads((root / "sampling.json").read_text())
+    if sample.get("clock") != "decoded":
+        return False
+    track = {k: sample[k] for k in ("clock", "indices", "selected", "sourceFrames", "times")}
+    track.update(paired=bool(sample.get("paired")), cameras=camera_records(model))
+    if create:
+        with path.open("x") as stream:
+            json.dump(track, stream, allow_nan=False, separators=(",", ":"))
+    elif path.is_symlink() or json.loads(path.read_text()) != track:
+        raise ValueError("The recorded camera path or capture time changed")
+    return True
+
+
+def inputs(work, *, create_track=False):
     """Inventory only the data consumed by this run, before any model is fitted."""
     import pycolmap
 
@@ -66,6 +86,8 @@ def inputs(work):
     # Each mask either directly references the original or was derived inside
     # this job. No other job's data, even if it has the same capture numbers.
     model = pycolmap.Reconstruction(data / "sparse")
+    if record_path(root, model, create_track):
+        names.add("camera-track.json")
     frames = sorted(im.name for im in model.images.values())
     if not frames:
         raise ValueError("Missing rectified photographs")
@@ -86,7 +108,7 @@ def record_inputs(work):
     path = work / NAME
     if path.exists():
         raise FileExistsError("Refusing to replace the input manifest")
-    write_json(path, inputs(work))
+    write_json(path, inputs(work, create_track=True))
 
 
 def verify_inputs(work):

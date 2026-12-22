@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from detail_views import exposures, prepare, selection_filter, validate_clock
+from detail_views import exposures, filter_options, prepare, selection_filter, validate_clock
 from source_clock import record_times
 from verify_scene import digest, inventory, verify
 
@@ -115,8 +115,7 @@ def physical_exposures(work, source, temporary):
         command += [
             "-map",
             f"0:V:{i}",
-            "-vf",
-            selection,
+            *filter_options(selection, folder / "clock"),
             "-fps_mode",
             "vfr",
             "-frames:v",

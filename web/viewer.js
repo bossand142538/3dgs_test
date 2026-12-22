@@ -3,7 +3,7 @@ import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { Color, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createViewTextures } from "./view-textures.js";
-import { displayKernel, trainedProjection } from "./display-sampling.js";
+import { fitProjection, trainedProjection } from "./display-sampling.js";
 
 const byId = (id) => document.getElementById(id);
 const viewport = byId("viewport");
@@ -260,35 +260,7 @@ async function start() {
   function resize() {
     const { clientWidth: w, clientHeight: h } = viewport;
     if (!w || !h) return;
-    camera.aspect = w / h;
-    // Preserve the vertical capture angle, widening it slightly on narrow screens.
-    const framing = Math.max(1, Math.sqrt(currentShot.imageAspect / camera.aspect));
-    camera.fov = Math.min(75, currentShot.fov * framing);
-    if (meta.automatic) {
-      // Match the calibrated image on a wider canvas. For panoramic walk
-      // mode limit horizontal stretching near the edges of the viewport.
-      const horizontal = meta.automatic.camera === "x4" ? 102 :
-        360 / Math.PI * Math.atan(Math.tan(currentShot.fov * Math.PI / 360) * currentShot.imageAspect);
-      const vertical = 360 / Math.PI * Math.atan(Math.tan(horizontal * Math.PI / 360) / camera.aspect);
-      camera.fov = Math.min(camera.fov, vertical);
-      const density = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (w * h)));
-      if (renderer.getPixelRatio() !== density) renderer.setPixelRatio(density);
-    }
-    camera.updateProjectionMatrix();
-    if (currentShot.principalPoint) {
-      const [cx, cy] = currentShot.principalPoint;
-      const scale = Math.tan(currentShot.fov * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360);
-      const proj = camera.projectionMatrix.elements;
-      proj[0] *= currentShot.focalRatio || 1;
-      proj[8] = (1 - 2 * cx) * scale * currentShot.imageAspect / camera.aspect;
-      proj[9] = (2 * cy - 1) * scale;
-      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    }
-    renderer.setSize(w, h, false);
-    if (meta.automatic?.display) {
-      const {width, height} = renderer.domElement;
-      Object.assign(spark, displayKernel(meta.automatic.display, camera.projectionMatrix.elements, width, height));
-    }
+    fitProjection(camera, renderer, spark, currentShot, meta.automatic, w, h);
     requestRender();
   }
 

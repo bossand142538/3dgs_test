@@ -155,7 +155,14 @@ def quality_report(work, record, meta):
     if (work / "registration.json").is_file():
         registration = read("registration.json")
         chosen_path = registration["selected"]
-        minimum = registration["candidates"][chosen_path].get("minimumLandmarks")
+        chosen = registration["candidates"][chosen_path]
+        if isolated := chosen.get("removedIsolated"):
+            prep.append(
+                f"- ข้าม {len(isolated):,} ตำแหน่งที่กระโดดออกแล้วกลับมาโดยมีจุดรองรับข้างเดียว "
+                f"ภาพก่อนและหลังเห็นจุดร่วมกันอย่างน้อย {min(v['sharedAcross'] for v in isolated.values()):,} จุด "
+                "ระบบคงช่องว่างของตำแหน่งที่ข้ามไว้"
+            )
+        minimum = chosen.get("minimumLandmarks")
         if minimum is not None:
             prep.append(
                 f"- ทุกตำแหน่งกล้องที่ใช้มีจุดสามมิติรองรับอย่างน้อย {minimum:,} จุด "

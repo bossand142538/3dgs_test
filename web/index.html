@@ -127,7 +127,9 @@
         <label><span id="resolution-label">ด้านยาวสูงสุด</span><select id="resolution"></select></label>
       </div>
       <small id="frame-help"></small>
+      <small id="storage-detail" hidden></small>
     </details>
+    <small id="storage-warning" role="status" hidden></small>
     <p id="feedback" role="status" hidden></p>
     <progress id="upload-progress" aria-label="ความคืบหน้าการนำเข้า" max="100" hidden></progress>
     <button id="submit" class="primary" disabled>เริ่มสร้างฉาก <svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
@@ -140,6 +142,7 @@
     <div class="manage-actions">
       <button id="remove"></button>
       <a id="quality-report" download hidden>ดาวน์โหลดรายงาน</a>
+      <a id="check-track" target="_blank" rel="noopener" hidden>ตรวจเส้นทางกล้อง</a>
       <a id="source-review" target="_blank" rel="noopener" hidden>เทียบภาพจริงกับโมเดล</a>
       <a id="observation-proof" target="_blank" rel="noopener" hidden>ดูภาพต้นทาง 3 มุม</a>
       <a class="primary" id="browse" hidden></a>

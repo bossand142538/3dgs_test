@@ -22,13 +22,28 @@
   <main class="viewer">
     <section id="live-viewport" class="viewport" aria-label="สำรวจฉากระหว่างประมวลผล">
       <p id="notice" class="notice glass" role="status">กำลังโหลดพรีวิว…</p>
+      <div id="track-label" class="glass" hidden>
+        <strong>เส้นทางกล้องโดยประมาณ</strong>
+        <span><span id="track-count"></span> · <span id="track-layer">จุดจากภาพจริง</span></span>
+        <span id="track-gaps"></span>
+      </div>
       <div class="viewport-actions glass">
         <button id="overview" class="tool" disabled>
           <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>ภาพรวม
         </button>
+        <button id="eye" class="tool" hidden>
+          <svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>มองจากกล้อง
+        </button>
         <label class="tool"><input type="checkbox" id="poses" checked disabled> ตำแหน่งกล้อง</label>
       </div>
     </section>
+    <div id="track-tools" hidden>
+      <label for="track-position">เวลาที่ถ่าย</label>
+      <output id="track-time" for="track-position"></output>
+      <input type="range" min="0" max="0" step="1" value="0" id="track-position" aria-label="เลือกเวลาที่ถ่าย">
+      <span id="track-frame"></span>
+      <select id="track-direction" aria-label="ทิศทางของกล้อง 360 องศา" hidden></select>
+    </div>
     <div class="live-tools">
       <label for="shot">มุมกล้อง</label>
       <select id="shot" disabled><option value="">เลือกมุมที่ถ่าย</option></select>

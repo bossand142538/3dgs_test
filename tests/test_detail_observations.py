@@ -1,6 +1,8 @@
 """The high-resolution pass must use the exact registered exposures."""
 
 import io
+import shutil
+import subprocess
 import sys
 import unittest
 from dataclasses import dataclass
@@ -15,6 +17,7 @@ import pycolmap
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from detail_views import (
     exposures,
+    filter_options,
     perspective_map,
     read_ppm,
     selection_filter,
@@ -22,6 +25,7 @@ from detail_views import (
 )
 from observation_manifest import observations, record, verify_job
 from scene_pipeline import schedule
+from source_clock import record_times, timestamp_flags
 from verify_scene import digest, write_json
 from x4.lens_projection import make_maps
 from x4.train_x4 import with_observations
@@ -88,6 +92,30 @@ class ObservationTests(unittest.TestCase):
                 path.write_text(mismatch)
                 with self.assertRaisesRegex(ValueError, "mismatch"):
                     validate_clock(path, rows)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required")
+    def test_short_and_long_selection_preserve_exact_source_frames(self):
+        if not timestamp_flags():
+            self.skipTest("FFmpeg has no source clock")
+        with self.assertRaises(ValueError):
+            selection_filter([])
+        for count in (23, 18000):
+            with self.subTest(count=count), TemporaryDirectory() as root:
+                clock = Path(root) / "source.pts"
+                selected = [n for n in range(count) if n % 7 in (1, 2, 5) or n == count - 1]
+                rows = [(i, n + 1, n / 30) for i, n in enumerate(selected)]
+                options = filter_options(selection_filter(rows), clock)
+                self.assertEqual(options[0] == "-vf", count == 23)
+                subprocess.run(
+                    [
+                        "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi",
+                        "-i", f"nullsrc=s=16x16:r=30:d={count / 30}",
+                        *options, "-fps_mode", "passthrough", *record_times(clock),
+                        "-f", "null", "-",
+                    ],
+                    check=True,
+                )
+                validate_clock(clock, rows)
 
     def test_decode_truncation_is_fatal(self):
         header = b"P6\n3 2\n255\n"

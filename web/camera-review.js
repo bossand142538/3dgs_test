@@ -1,27 +1,21 @@
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { recorded } from "./recorded-report.js";
 
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
 
+export async function hasCaptureClock(root, evidence) {
+  if (!evidence?.["sampling.json"]) return false;
+  // New jobs record this file only for decoded PTS. Older jobs have a
+  // separate live camera list; check their original clock before linking it.
+  if (evidence["camera-track.json"]) return true;
+  return (await recorded(root, evidence, "sampling.json"))?.clock === "decoded";
+}
+
 // Only display measurements recorded when the automatic scene was published.
 // An old job with no pose test is still viewable with its original details.
 export async function cameraReview(root, evidence) {
-  async function recorded(file) {
-    const expected = evidence?.[file];
-    if (!positive(expected?.bytes) || expected.bytes > 4 * 1024 ** 2) return;
-    try {
-      const data = await readFile(path.join(root, file));
-      if (data.length !== expected.bytes || createHash("sha256").update(data).digest("hex") !== expected.sha256) return;
-      return JSON.parse(data);
-    } catch {
-      return undefined;
-    }
-  }
-
   const [loop, support, lens] = await Promise.all([
-    recorded("loop-closure.json"), recorded("sfm/pose-support.json"), recorded("sfm/lens-review.json"),
+    recorded(root, evidence, "loop-closure.json"), recorded(root, evidence, "sfm/pose-support.json"), recorded(root, evidence, "sfm/lens-review.json"),
   ]);
   const result = {};
   const from = loop?.original?.validation?.revisits;

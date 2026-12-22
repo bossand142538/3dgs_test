@@ -435,6 +435,7 @@ def finish_run(folder, record):
     ]
     for name in [
         "registration.json",
+        "camera-track.json",
         "silhouette-review.json",
         "loop-closure.json",
         "filtered-features.json",

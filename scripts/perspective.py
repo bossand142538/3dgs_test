@@ -13,7 +13,7 @@ from time import perf_counter
 
 import numpy as np
 import pycolmap
-from pose_support import MIN_LANDMARKS, extend_poses, supported_candidate
+from pose_support import MIN_LANDMARKS, extend_poses, perspective_times, supported_candidate
 from video_sampling import rate_sampling_plan, sampling_plan
 
 CODE = Path(__file__).resolve().parent
@@ -122,7 +122,9 @@ def accept_triangulation(coarse, refined):
     )
 
 
-def bounded_mapping(work, binary, database, names, run, mapper, initial, *, frames=None, prefix=""):
+def bounded_mapping(
+    work, binary, database, names, run, mapper, initial, *, frames=None, prefix="", timeline=None
+):
     """Use a single triangulation pass on well-connected long camera paths."""
     poses = work / "poses"
     poses.mkdir()
@@ -137,7 +139,10 @@ def bounded_mapping(work, binary, database, names, run, mapper, initial, *, fram
     source = poses / "0"
     if not (source / "images.bin").is_file():
         return False
-    supported = supported_candidate(work, source, len(names))
+    motion = {}
+    supported = supported_candidate(
+        work, source, len(names), timeline=timeline, motion_report=motion
+    )
     if not supported:
         return False
     source, cameras, rejected = supported
@@ -145,7 +150,7 @@ def bounded_mapping(work, binary, database, names, run, mapper, initial, *, fram
     del cameras, supported
     if coarse is None:
         return False
-    initial[str(source.relative_to(work))] = dict(coarse, removedLowSupport=rejected)
+    initial[str(source.relative_to(work))] = dict(coarse, removedLowSupport=rejected, removedIsolated=motion)
     if not reliable(coarse):
         return False
 
@@ -379,6 +384,7 @@ def solve_revisits(work, folder, binary, names, run, evidence, tag):
         initial,
         frames=frames,
         prefix=tag + "-",
+        timeline=perspective_times(json.loads((work / "sampling.json").read_text())),
     )
     evidence[tag + "Initial"] = initial
     if not refined:
@@ -454,6 +460,7 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
     )
     sampled = json.loads((work / "sampling.json").read_text())
     names = sorted(p.name for p in (work / "frames").glob("frame_*.jpg"))
+    timeline = perspective_times(sampled)
     from scene_pipeline import mask_people
 
     pairs = "\n".join(f"{a} {b}" for a, b in match_pairs(names))
@@ -553,7 +560,10 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
     recovery = {}
 
     def supported(path):
-        result = supported_candidate(work, path, len(names))
+        motion = {}
+        result = supported_candidate(
+            work, path, len(names), timeline=timeline, motion_report=motion
+        )
         if result is None:
             return None
         safe, model, removed = result
@@ -561,6 +571,7 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
         if stats is None:
             return None
         stats["removedLowSupport"] = removed
+        stats["removedIsolated"] = motion
         return str(safe.relative_to(work)), stats
 
     def collect(folder):
@@ -607,7 +618,9 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
             mapper = global_mapper(binary, calibrated, frames)
             if len(names) >= 160:
                 try:
-                    bounded = bounded_mapping(work, binary, calibrated, names, run, mapper, initial)
+                    bounded = bounded_mapping(
+                        work, binary, calibrated, names, run, mapper, initial, timeline=timeline
+                    )
                 except (
                     subprocess.CalledProcessError,
                     RuntimeError,

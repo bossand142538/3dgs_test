@@ -1,3 +1,4 @@
+import { estimateInputs, movieDuration } from "./clip-estimate.js";
 import { presets, scenePreset } from "./quality-modes.js";
 import { showNewJob, sizeText } from "./gallery.js";
 
@@ -5,6 +6,8 @@ const el = id => document.getElementById(id);
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const create = el("create");
 let sourceType = "normal";
+let file, objectURL, uploading = false;
+let capacity, movieSeconds;
 function applyMode() {
   const config = presets[sourceType];
   const { rate, resolution, resolutions, help } = scenePreset(sourceType, mode());
@@ -23,7 +26,7 @@ function applySource(type) {
 }
 applySource(sourceType);
 el("scene-mode").addEventListener("change", applyMode);
-let file, objectURL, uploading = false;
+el("resolution").addEventListener("change", updateRateHint);
 
 function message(value = "", error = false) {
   el("feedback").textContent = value;
@@ -33,6 +36,8 @@ function message(value = "", error = false) {
 
 function clearFile() {
   file = null;
+  capacity = movieSeconds = undefined;
+  el("storage-detail").hidden = el("storage-warning").hidden = true;
   el("file").value = "";
   el("clip").removeAttribute("src");
   el("clip").load();
@@ -57,9 +62,21 @@ function selectFile(files) {
   el("filename").textContent = file.name;
   el("filemeta").textContent = sizeText(file.size);
   if (!create.open) create.showModal();
+  fetch("/api/capacity/" + type, { cache: "no-store" })
+    .then(response => response.ok ? response.json() : null).then(value => {
+      if (file !== selected || !value) return;
+      capacity = value;
+      updateRateHint();
+    }).catch(() => {});
   if (type === "x4") {
     el("clip").hidden = true;
     el("filemeta").textContent += " · Insta360 X4 · 360°";
+    movieDuration(selected).then(duration => {
+      if (file !== selected || !duration) return;
+      movieSeconds = duration;
+      el("filemeta").textContent += " · " + duration.toFixed(1) + " วินาที";
+      updateRateHint();
+    });
     el("submit").disabled = false;
     return;
   }
@@ -72,6 +89,7 @@ function selectFile(files) {
 el("clip").addEventListener("loadedmetadata", () => {
   if (!file || sourceType !== "normal") return;
   const { duration, videoWidth, videoHeight } = el("clip");
+  movieSeconds = duration;
   el("filemeta").textContent = [sizeText(file.size), `${videoWidth} × ${videoHeight}`, Number.isFinite(duration) && `${duration.toFixed(1)} วินาที`].filter(Boolean).join(" · ");
   updateRateHint();
 });
@@ -147,13 +165,38 @@ function sendVideo(selected) {
   });
 }
 
+function updateStorage(count) {
+  const detail = el("storage-detail"), warning = el("storage-warning");
+  detail.hidden = warning.hidden = true;
+  if (!file || !Number.isFinite(capacity?.available)) return;
+  const edge = Number(el("resolution").value);
+  const originalEdge = sourceType === "normal" && el("clip").videoWidth
+    ? Math.max(el("clip").videoWidth, el("clip").videoHeight) : edge;
+  const grid = mode() === "ultra" ? Math.min(edge, originalEdge) : 0;
+  const estimate = estimateInputs(file.size, count, grid, capacity.profiles);
+  const space = "พื้นที่ว่าง " + sizeText(capacity.available);
+  const text = estimate
+    ? `ไฟล์ต้นฉบับและข้อมูลฝึกประมาณ ${sizeText(estimate)} จากงานก่อนหน้า · ${space} ยังไม่รวมโมเดลและไฟล์ชั่วคราว`
+    : space;
+  if (file.size > capacity.available || estimate > capacity.available) {
+    warning.textContent = file.size > capacity.available
+      ? "พื้นที่ไม่พอสำหรับสำเนาวิดีโอ · " + space
+      : "พื้นที่อาจไม่พอ · " + text;
+    warning.hidden = false;
+  } else {
+    detail.textContent = text;
+    detail.hidden = false;
+  }
+}
+
 function updateRateHint() {
   const rate = el("frame-rate").valueAsNumber;
   const unit = sourceType === "normal" ? "เฟรม" : "จังหวะ";
-  const seconds = el("clip").duration;
-  const hasDuration = sourceType === "normal" && Number.isFinite(seconds);
+  const seconds = movieSeconds;
+  const hasDuration = Number.isFinite(seconds) && seconds > 0;
   const count = Math.ceil(rate * (hasDuration ? seconds : 60));
   const limit = presets[sourceType].modes[mode()].limit;
+  updateStorage(hasDuration ? Math.min(limit ?? count, count) : undefined);
   if (limit && Number.isFinite(count) && count > 0) {
     const selected = hasDuration ? Math.min(limit, count) : limit;
     el("frame-help").textContent = `คัดภาพตลอดคลิป สูงสุด ${selected.toLocaleString("th-TH")} เฟรม`;

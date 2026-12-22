@@ -115,6 +115,7 @@ def training_render(
     """
     import mlx.core as mx
     import scanner_points_training_utils as renderer
+    from x4.raster_tiles import sorted_tiles
 
     left, top, right, bottom = active
     projected = renderer.projection_ewa_3dgs_fused_forward(
@@ -138,14 +139,9 @@ def training_render(
     xy = projected["means2d"] - mx.array([left, top], dtype=mx.float32)
     w, h = right - left, bottom - top
     grid = dict(I=1, tile_width=(w + tile - 1) // tile, tile_height=(h + tile - 1) // tile)
-    hits = renderer.intersect_tile_forward(
-        dict(means2d=xy, radii=projected["radii"], depths=projected["depths"]),
-        **grid,
-        tile_size=tile,
-        sort=True,
-        segmented=False,
-    )
-    offsets = renderer.intersect_offset_forward(hits["isect_ids"], **grid)
+    alpha = display_opacities(model.opacities[:, None], projected["conics"], preblur)
+    keys, ids = sorted_tiles(xy, projected, alpha, tile, grid)
+    offsets = renderer.intersect_offset_forward(keys, **grid)
     colors = renderer.sh_colors_for_camera(model, view, degree)
     background = mx.full((1, 3), 0.025)
     if with_depth:
@@ -157,10 +153,10 @@ def training_render(
             means2d=xy,
             conics=projected["conics"],
             colors=colors,
-            opacities=display_opacities(model.opacities[:, None], projected["conics"], preblur),
+            opacities=alpha,
             backgrounds=background,
             tile_offsets=mx.stop_gradient(offsets),
-            flatten_ids=mx.stop_gradient(hits["flatten_ids"]),
+            flatten_ids=mx.stop_gradient(ids),
         ),
         image_width=w,
         image_height=h,
@@ -168,7 +164,7 @@ def training_render(
     )
     pixels = output["render_colors"]
     result = dict(render_colors=pixels[..., :3], radii=projected["radii"],
-                  flatten_ids=hits["flatten_ids"])
+                  flatten_ids=ids)
     if with_depth:
         alpha = output["render_alphas"][..., 0]
         result["inverse"] = pixels[..., 3] / mx.maximum(alpha, 1e-3)

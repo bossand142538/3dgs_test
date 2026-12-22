@@ -24,17 +24,28 @@ def sample_indices(count, limit):
     return np.linspace(0, count - 1, min(count, limit), dtype=int)
 
 
-def publish_cameras(model, folder):
-    folder.mkdir(parents=True, exist_ok=True)
+def camera_records(model):
+    """Record each measured pose and intrinsics in the training coordinate frame."""
     images = sorted(model.images.values(), key=lambda im: im.name)
     cameras = []
     for im in images:
         pose = im.cam_from_world().rotation.matrix()
         cam = model.cameras[im.camera_id]
-        cameras.append(dict(name=im.name, position=im.projection_center().tolist(),
-                            forward=pose[2].tolist(), up=(-pose[1]).tolist(),
-                            aspect=cam.width / cam.height,
-                            fov=float(np.degrees(2 * np.arctan(cam.height / (2 * cam.focal_length_y))))))
+        k = cam.calibration_matrix()
+        cameras.append(dict(
+            name=im.name, position=im.projection_center().tolist(),
+            forward=pose[2].tolist(), up=(-pose[1]).tolist(),
+            aspect=cam.width / cam.height,
+            focalRatio=float(k[0, 0] / k[1, 1]),
+            principalPoint=[float(k[0, 2] / cam.width), float(k[1, 2] / cam.height)],
+            fov=float(np.degrees(2 * np.arctan(cam.height / (2 * k[1, 1])))),
+        ))
+    return cameras
+
+
+def publish_cameras(model, folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    cameras = camera_records(model)
     ids = np.asarray(list(model.points3D.keys()))
     points = [model.points3D[int(ids[i])] for i in sample_indices(len(ids), 100_000)]
     vertices = np.empty(len(points), dtype=[(n, "<f4") for n in ("x", "y", "z")]

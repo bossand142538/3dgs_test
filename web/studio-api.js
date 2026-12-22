@@ -1,4 +1,5 @@
-import { cameraReview } from "./camera-review.js";
+import { cameraReview, hasCaptureClock } from "./camera-review.js";
+import { storageProfile } from "./storage-profile.js";
 import { scenePreset } from "./quality-modes.js";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -69,6 +70,8 @@ async function completionInfo(folder) {
       const test = selection.test;
       info.automatic = {
         cameraReview: await cameraReview(path.join(folder, "reconstruction"), provenance.evidence),
+        hasCaptureClock: await hasCaptureClock(path.join(folder, "reconstruction"), provenance.evidence),
+        hasCameraTrack: Boolean(provenance.evidence?.["camera-track.json"]),
         hasReport: Boolean(provenance.evidence?.["quality-report.md"]),
         hasObservations: Boolean(provenance.evidence?.["observation-proof.html"]),
         hasSourceReview: Boolean(provenance.evidence?.["source-review.html"]),
@@ -270,6 +273,11 @@ async function handle(req, res) {
     throw problem(403, "เปิด Splat Studio จาก localhost บนเครื่องนี้");
   }
   const parts = req.url.split("?")[0].split("/");
+  if (req.method === "GET" && parts.length === 4 && parts[2] === "capacity" && ["x4", "normal"].includes(parts[3])) {
+    await mkdir(jobs, { recursive: true });
+    const ids = (await readdir(jobs)).filter(id => idPattern.test(id));
+    return json(res, 200, await storageProfile(jobs, ids, parts[3] === "x4" ? "x4" : "perspective"));
+  }
   if (req.method === "GET" && parts.length===3 && parts[2]==="offline") {
     const params=new URL(req.url,"http://localhost").searchParams;
     const job=params.get("job"), scene=params.get("scene") || "";
@@ -344,6 +352,12 @@ async function handle(req, res) {
   if (req.method === "GET" && parts.length === 6 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "live") {
     const folder = path.join(jobs, parts[3], "live");
     const asset = parts[5];
+    if (asset === "clock.json") {
+      const job = await readJob(parts[3], false);
+      if (job.stage !== "done" || !job.automatic?.hasCaptureClock) throw problem(404, "ไม่พบเวลาถ่ายภาพ");
+      const name = job.automatic.hasCameraTrack ? "camera-track.json" : "sampling.json";
+      return publishedFile(req, res, path.join(jobs, parts[3]), name, types.json, {report: true});
+    }
     if (asset === "state") {
       const job = await readJob(parts[3], false);
       const latest = await readFile(path.join(folder, "latest.json"), "utf8").catch(e => {
@@ -384,6 +398,7 @@ export function studioApi() {
       if (!req.url?.startsWith("/api/")) return next();
       handle(req, res).catch(e => {
         if (res.headersSent || res.destroyed) return;
+        if (e.code === "ENOSPC") return json(res, 507, { error: "พื้นที่บนเครื่องไม่พอสำหรับบันทึกงานนี้" });
         const code = e.status || (e.code === "ENOENT" ? 404 : 500);
         if (code === 500) console.error("Splat Studio", e);
         json(res, code, { error: e.status ? e.message : code === 404 ? "ไม่พบไฟล์" : "เซิร์ฟเวอร์อ่านหรือบันทึกงานไม่สำเร็จ" });

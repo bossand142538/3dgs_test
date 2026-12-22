@@ -6,7 +6,8 @@ const labels = {
 };
 const date = new Intl.DateTimeFormat("th-TH", { dateStyle: "medium" });
 const collator = new Intl.Collator("th", { numeric: true, sensitivity: "base" });
-export const sizeText = bytes => bytes < 1024 ** 2 ? `${Math.ceil(bytes / 1024)} KiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+export const sizeText = bytes => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GiB` :
+  bytes < 1024 ** 2 ? `${Math.ceil(bytes / 1024)} KiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 const list = el("job-list");
 const gallery = el("gallery");
 const search = el("search");
@@ -185,6 +186,10 @@ function renderDetails() {
     field.textContent = value;
     el("metadata").append(key, field);
   }
+  const track = el("check-track");
+  track.hidden = !(job.stage === "done" && job.live && auto?.hasCaptureClock);
+  if (track.hidden) track.removeAttribute("href");
+  else track.href = "./live.html?" + new URLSearchParams({job: job.id, track: "1"});
   const report = el("quality-report");
   report.hidden = !auto?.hasReport;
   if (!report.hidden) report.href = `/api/jobs/${encodeURIComponent(job.id)}/report`;

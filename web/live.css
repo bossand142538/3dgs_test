@@ -14,3 +14,24 @@
   .live-tools { gap:8px }
   #shot { flex:1; max-width:74% }
 }
+
+#track-label { position:absolute; top:var(--inset); left:var(--inset); padding:10px 14px; display:grid; gap:2px; pointer-events:none }
+#track-label strong { font-size:15px }
+#track-label span { color:#dededc; font-size:12px }
+#track-label #track-gaps { color:#ffbe76 }
+#track-gaps:empty { display:none }
+#track-tools { display:flex; align-items:center; gap:14px; font-size:14px; padding-block:2px }
+#track-tools label { font-weight:600 }
+#track-position { min-width:50px; flex:1; height:28px; margin:0; accent-color:#d54511 }
+#track-time, #track-frame { font-variant-numeric:tabular-nums }
+#track-frame { color:var(--muted); min-width:143px; text-align:end }
+#track-direction { padding:7px 10px; font:inherit; color:inherit; border:1px solid var(--border); border-radius:9px; background:white }
+#eye { border-radius:0 9px 9px 0 }
+@media(max-width:700px) {
+  #track-label { top:10px; left:10px; padding:6px 10px }
+  #track-tools { flex-wrap:wrap; gap:4px 8px; font-size:13px }
+  #track-position { order:4; flex-basis:100% }
+  #track-frame { min-width:0; margin-left:auto }
+  #track-direction { padding:5px 7px }
+  #track-tools label { display:none }
+}

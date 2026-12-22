@@ -31,13 +31,99 @@ def drop_unsupported(model):
             removed[name] = count
 
 
-def supported_candidate(work, source, count):
+def perspective_times(sample):
+    """Only physical timestamps can distinguish fast motion from uneven sampling."""
+    from source_clock import capture_times
+
+    if sample.get("clock") != "decoded" or sample.get("paired"):
+        return {}
+    return {f"frame_{i:05d}.jpg": t for i, t in capture_times(sample).items()}
+
+
+def isolated_pose_errors(model, timeline):
+    """Flag a weak, one-sided detour only when neighbours share stable landmarks.
+
+    Real reversals and rotations are allowed. A high speed alone, a gap alone,
+    or an unobstructed view shared with both sides never warrants removal.
+    """
+    if not timeline or len(timeline) < 48:
+        return {}
+    images = sorted((im for im in model.images.values() if im.has_pose), key=lambda im: im.name)
+    if len(images) < 0.94 * len(timeline) or any(im.name not in timeline for im in images):
+        return {}
+    order = {name: i for i, name in enumerate(sorted(timeline))}
+    dt = np.diff([timeline[im.name] for im in images])
+    if not np.isfinite(dt).all() or dt.min() <= 0:
+        return {}
+    delta = np.diff([im.projection_center() for im in images], axis=0)
+    distance = np.linalg.norm(delta, axis=1)
+    speeds = distance / dt
+    scale = np.percentile(speeds, 70)
+    if not np.isfinite(speeds).all() or scale < 1e-10 or speeds.max() < 9 * scale:
+        return {}
+    speeds /= scale
+    support = [im.num_points3D for im in images]
+
+    def landmarks(views):
+        return {p.point3D_id for im in views for p in im.points2D if p.has_point3D()}
+
+    found = {}
+    for i in range(3, len(images) - 3):
+        incoming, outgoing = speeds[i - 1 : i + 1]
+        if max(incoming, outgoing) < 9 or min(incoming, outgoing) < 3:
+            continue
+        if support[i] >= 4 * MIN_LANDMARKS or support[i] * 4 > np.median(support[i - 3 : i + 4]):
+            continue
+        if order[images[i + 1].name] - order[images[i - 1].name] > 4:
+            continue
+        chord = np.linalg.norm(delta[i - 1] + delta[i])
+        if chord > 0.2 * (distance[i - 1] + distance[i]) or chord > 3 * scale * (dt[i - 1] + dt[i]):
+            continue
+        before = landmarks(images[i - 3 : i])
+        after = landmarks(images[i + 1 : i + 4])
+        current = landmarks([images[i]])
+        shared = len(before & after)
+        if shared < 2 * MIN_LANDMARKS:
+            continue
+        # Include remote revisits too. Local masks or fast rotations can
+        # temporarily hide good tracks which reappear later in the clip.
+        earlier, later = set(), set()
+        for point in current:
+            for occurrence in model.points3D[point].track.elements:
+                other = model.images[occurrence.image_id].name
+                if other < images[i].name:
+                    earlier.add(point)
+                elif other > images[i].name:
+                    later.add(point)
+        if earlier and later:
+            continue
+        found[images[i].name] = dict(
+            landmarks=support[i], sharedAcross=shared,
+            sharedBefore=len(earlier), sharedAfter=len(later),
+            speedIn=float(incoming), speedOut=float(outgoing),
+        )
+    # A repeated pattern is evidence of a larger registration problem.
+    return found if len(found) <= max(1, len(images) // 100) else {}
+
+
+def supported_candidate(work, source, count, *, timeline=None, motion_report=None):
     """Keep the raw mapper output and write a separate, supported subset if necessary."""
     model = pycolmap.Reconstruction(source)
     removed = drop_unsupported(model)
     if model.num_reg_frames() < max(3, 0.4 * count):
         return None
-    if removed:
+    isolated = isolated_pose_errors(model, timeline)
+    if isolated:
+        manager = pycolmap.ObservationManager(model)
+        for im in list(model.images.values()):
+            if im.has_pose and im.name in isolated:
+                manager.deregister_frame(im.frame_id)
+        if drop_unsupported(model) or model.num_reg_frames() < 0.94 * count:
+            # Reject any cascading change. Keep the original support filter.
+            return supported_candidate(work, source, count)
+        if motion_report is not None:
+            motion_report.update(isolated)
+    if removed or isolated:
         source = work / "supported" / source.relative_to(work)
         source.mkdir(parents=True)
         model.write_binary(source)

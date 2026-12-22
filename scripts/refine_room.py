@@ -21,7 +21,7 @@ GSPLAT = Path(__file__).resolve().parents[1] / ".tools/gsplat-mlx/scripts/test"
 sys.path.insert(0, str(GSPLAT))
 from colmap_360_dataset import load_colmap_scene  # noqa: E402
 from gsplat_core import (  # noqa: E402
-    intersect_offset_forward, intersect_tile_forward, projection_ewa_3dgs_fused_forward,
+    intersect_offset_forward, projection_ewa_3dgs_fused_forward,
     rasterize_to_pixels_3dgs_forward,
 )
 from scanner_points_training_utils import (  # noqa: E402
@@ -39,6 +39,7 @@ FILE_FIELDS = ("means", "quats_wxyz", "log_scales", "features_dc", "features_res
 def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_degree=3, *,
            with_alpha=False, probe=None, attributes=None):
     from x4.active_region import FAR_CLIP
+    from x4.raster_tiles import sorted_tiles
     tile = 16
     tiles_w, tiles_h = (width + tile - 1) // tile, (height + tile - 1) // tile
     pr = projection_ewa_3dgs_fused_forward(
@@ -46,12 +47,11 @@ def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_de
          "viewmats": view, "Ks": intrinsic, "viewspace_points": proxy},
         width, height, eps2d=0.3, near_plane=0.01, far_plane=FAR_CLIP,
     )
-    hits = intersect_tile_forward(
-        {"means2d": pr["means2d"], "radii": pr["radii"], "depths": pr["depths"]},
-        I=1, tile_size=tile, tile_width=tiles_w, tile_height=tiles_h, sort=True, segmented=False,
-    )
-    ids = mx.stop_gradient(hits["flatten_ids"])
-    offsets = mx.stop_gradient(intersect_offset_forward(hits["isect_ids"], I=1, tile_width=tiles_w, tile_height=tiles_h))
+    alpha = model.opacities[:, None]
+    grid = dict(I=1, tile_width=tiles_w, tile_height=tiles_h)
+    keys, flat = sorted_tiles(pr["means2d"], pr, alpha, tile, grid)
+    ids = mx.stop_gradient(flat)
+    offsets = mx.stop_gradient(intersect_offset_forward(keys, **grid))
     colors = sh_colors_for_camera(model, view, sh_degree) if attributes is None else attributes
     bg = [0.025]*3 if attributes is None else [0.0]*3
     if probe is not None:
@@ -66,7 +66,7 @@ def render(model, view, intrinsic, width, height, proxy, with_depth=False, sh_de
         bg.append(0.0)
     result = rasterize_to_pixels_3dgs_forward(
         {"means2d": pr["means2d"], "conics": pr["conics"], "colors": colors,
-         "opacities": model.opacities[:, None], "backgrounds": mx.array([bg]),
+         "opacities": alpha, "backgrounds": mx.array([bg]),
          "tile_offsets": offsets, "flatten_ids": ids},
         image_width=width, image_height=height, tile_size=tile,
     )

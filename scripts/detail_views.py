@@ -13,6 +13,7 @@ import sys
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from itertools import groupby, pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -46,17 +47,49 @@ def exposures(record, registered):
 
 
 def selection_filter(rows):
-    # Balanced expression keeps the parser stack small on long recordings.
+    # if() evaluates only the chosen branch in FFmpeg. Split the sorted runs
+    # by their *source frame number*, keeping both depth and lookup logarithmic.
     terms = []
+    starts = []
     for _, group in groupby(enumerate(rows), lambda pair: pair[1][1] - pair[0]):
         frames = [row[1] - 1 for _, row in group]
+        starts.append(frames[0])
         if len(frames) == 1:
             terms.append(f"eq(n,{frames[0]})")
         else:
             terms.append(f"between(n,{frames[0]},{frames[-1]})")
-    while len(terms) > 1:
-        terms = ["(" + "+".join(terms[i : i + 2]) + ")" for i in range(0, len(terms), 2)]
-    return f"select='{terms[0]}'"
+
+    def branch(lo, hi):
+        if hi - lo == 1:
+            return terms[lo]
+        mid = (lo + hi) // 2
+        left, right = branch(lo, mid), branch(mid, hi)
+        if hi - lo <= 4:
+            return f"({left}+{right})"
+        return f"if(lt(n,{starts[mid]}),{left},{right})"
+
+    if not terms:
+        raise ValueError("No captures to select")
+    return f"select='{branch(0, len(terms))}'"
+
+
+@lru_cache(maxsize=1)
+def _file_option():
+    # FFmpeg before 7 used a dedicated script option. It has since been
+    # removed in favour of loading option values with the -/ prefix.
+    help_text = subprocess.check_output(
+        ["ffmpeg", "-hide_banner", "-h", "full"], text=True, stderr=subprocess.STDOUT
+    )
+    return "-filter_script:v" if "-filter_script" in help_text else "-/filter:v"
+
+
+def filter_options(expression, clock):
+    """Keep large frame lists below the OS limit for one exec argument."""
+    if len(expression) < 92 * 1024:
+        return ["-vf", expression]
+    script = clock.with_name(clock.name + ".filter")
+    script.write_text(expression, encoding="ascii")
+    return [_file_option(), script]
 
 
 def validate_clock(clock, rows):
@@ -96,8 +129,7 @@ def decode(source, stream, rows, clock, hardware, maps, write):
         source,
         "-map",
         f"0:V:{stream}",
-        "-vf",
-        selection_filter(rows),
+        *filter_options(selection_filter(rows), clock),
         "-fps_mode",
         "passthrough",
         "-frames:v",
