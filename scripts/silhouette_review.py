@@ -1,8 +1,7 @@
 """Cross-check broad Vision exclusions before propagating them to adjacent views.
 
-This stage only removes a false mask. Recovered pixels are still taken from the
-original photograph. Tiny detections, incomplete evidence and any independent
-human evidence retain the exclusion. No scene or object labels enter the rule.
+Only release pixels with evidence of a false positive. Additional edge masks
+are collected separately for stereo and training after the pose solve.
 """
 
 import json
@@ -42,7 +41,8 @@ def review_components(mask, person, other):
     return output, evidence
 
 
-def review_masks(work, photos, masks):
+def review_masks(work, photos, masks, times=None, training_only=None):
+    from partial_people import additions, broad_boxes, review_plan, silhouettes
     from person_detector import detector, detections, SHA256
     from person_edges import semantic_masks, REVISION
     from preview_audit import samples
@@ -59,15 +59,23 @@ def review_masks(work, photos, masks):
         else:
             summary.update(engine=engine, detectorSHA256=SHA256, modelRevision=REVISION)
             queries = []
+            boxes = {}
             for i in indices:
                 image = cv2.imread(str(photos[i]))
                 if image is None:
                     raise FileNotFoundError(photos[i])
                 batch, layout = samples(image, True)
-                if detections(run(batch), layout, threshold=0.14):
+                hits = detections(run(batch), layout, threshold=0.14)
+                if hits:
+                    if times is not None:
+                        boxes[i] = broad_boxes(hits, image.shape[1], image.shape[0])
                     summary["protected"] += 1
                 else:
                     queries.append((i, photos[i]))
+            release = {i for i, _ in queries}
+            plan = review_plan(times, boxes, masks)
+            queries = [(i, photos[i]) for i in sorted(release.union(plan))]
+            candidates = {}
             pending = {}
             try:
                 for (i, _, person, other), (expected, _) in zip(
@@ -75,6 +83,10 @@ def review_masks(work, photos, masks):
                 ):
                     if i != expected:
                         raise ValueError("Out-of-order semantic mask")
+                    if i in plan:
+                        candidates[i] = silhouettes(person, other, plan[i])
+                    if i not in release:
+                        continue
                     mask = masks[i]
                     size = mask.shape[::-1]
                     result, evidence = review_components(
@@ -91,6 +103,20 @@ def review_masks(work, photos, masks):
                 for i, result in pending.items():
                     masks[i] = result
                 summary["releasedViews"] = len(pending)
+                updates = additions(times, masks, boxes, candidates)
+                summary["edgeReview"] = {
+                    "checked": len(plan),
+                    "extended": len(updates),
+                    "newPixels": {
+                        photos[i].name: cv2.countNonZero(mask ^ masks[i])
+                        for i, mask in updates.items()
+                    },
+                }
+                for i, mask in updates.items():
+                    if training_only is None:
+                        masks[i] = mask
+                    else:
+                        training_only[i] = mask
     (work / "silhouette-review.json").write_text(
         json.dumps(summary, indent=2, allow_nan=False) + "\n"
     )

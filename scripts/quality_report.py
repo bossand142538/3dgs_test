@@ -102,6 +102,13 @@ def quality_report(work, record, meta):
             f"เปิดใช้พิกเซลต้นฉบับคืนบางส่วนใน {review['releasedViews']:,} ภาพ "
             "[หลักฐานการทวนหน้ากาก](silhouette-review.json)"
         )
+        edge = review.get("edgeReview", {})
+        if edge.get("checked"):
+            prep.append(
+                f"- ตรวจคนที่เห็นไม่เต็มตัวบริเวณขอบภาพซ้ำ {edge['checked']:,} ภาพ "
+                f"เพิ่มหน้ากากจากรูปร่างที่ตรวจพบใน {edge['extended']:,} ภาพ "
+                "ใช้ส่วนเพิ่มเมื่อวัดความลึกและเทรนหลังหาตำแหน่งกล้อง"
+            )
     if (work / "sfm/pair-selection.json").is_file():
         pairs = read("sfm/pair-selection.json")
         prep.append(

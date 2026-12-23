@@ -12,7 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
-from temporal_masks import with_neighbors
+from temporal_masks import tracked_regions, with_neighbors
 
 
 def protect_clipped_foreground(mask):
@@ -84,8 +84,22 @@ def segment(work):
                 )
 
     from silhouette_review import review_masks
+    from source_clock import capture_times
 
-    review_masks(work, photos, masks)
+    sample_path = work / "sampling.json"
+    sample = json.loads(sample_path.read_text()) if sample_path.is_file() else {}
+    clock = capture_times(sample) if sample.get("clock") == "decoded" else {}
+    seconds = [clock.get(int(p.stem.split("_")[-1])) for p in photos]
+    training_only = {}
+    review_masks(
+        work, photos, masks, times=seconds if None not in seconds else None,
+        training_only=training_only,
+    )
+    # Keep the original keypoint filter. A broad extra mask can remove static
+    # constraints in difficult scenes and force a much slower camera solve.
+    extra = work / "partial-masks"
+    if training_only:
+        extra.mkdir(exist_ok=True)
 
     def thumbnail(index):
         frame = cv2.imread(str(photos[index]), cv2.IMREAD_REDUCED_GRAYSCALE_4)
@@ -111,6 +125,21 @@ def segment(work):
                 valid = cv2.resize(255 - tracked, size, interpolation=cv2.INTER_NEAREST)
                 if not cv2.imwrite(str(target / (photo.name + ".png")), valid):
                     raise OSError(f"Cannot write mask {photo.name}")
+                if training_only:
+                    clipped = training_only.get(i)
+                    for j in (i - 1, i + 1):
+                        if j not in training_only or abs(seconds[j] - seconds[i]) > 0.50:
+                            continue
+                        if abs(times[j] - times[i]) > max_gap:
+                            continue
+                        neighbor = tracked_regions(
+                            images[j - begin], images[i - begin], training_only[j]
+                        )
+                        clipped = neighbor if clipped is None else (clipped | neighbor)
+                    if clipped is not None and np.any(clipped & ~tracked):
+                        remove = cv2.resize(clipped, size, interpolation=cv2.INTER_NEAREST)
+                        if not cv2.imwrite(str(extra / (photo.name + ".png")), remove):
+                            raise OSError(f"Cannot write edge mask {photo.name}")
                 return photo.name, float(np.mean(tracked > 0))
 
             report.update(pool.map(save, range(start_at, min(start_at + 48, len(photos)))))
@@ -134,6 +163,21 @@ def undistort_map(camera, target):
     return mx
 
 
+def training_validity(work, name):
+    """Only subtract extra exclusions. The full mask includes distant detections."""
+    path = work / "feature-masks" / (name + ".png")
+    mask = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    if mask is None:
+        raise FileNotFoundError(path)
+    partial = work / "partial-masks" / path.name
+    if partial.exists():
+        added = cv2.imread(str(partial), cv2.IMREAD_GRAYSCALE)
+        if added is None or added.shape != mask.shape:
+            raise ValueError(f"Invalid training-only mask for {name}")
+        mask[added > 0] = 0
+    return mask
+
+
 def undistort(work):
     # Keep PyTorch and COLMAP OpenMP runtimes in separate processes.
     import pycolmap
@@ -150,14 +194,11 @@ def undistort(work):
         return undistort_map(src.cameras[cid], model.cameras[mid])
 
     def process(im):
-        path = work / "feature-masks" / (im.name + ".png")
-        mask = cv2.imread(str(path), 0)
-        if mask is None:
-            raise FileNotFoundError(path)
+        mask = training_validity(work, im.name)
         uv = mapping(ids[im.name], im.camera_id)
         good = cv2.remap(mask, uv, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-        if not cv2.imwrite(str(out / path.name), np.uint8(good >= 254) * 255):
-            raise OSError(f"Cannot store mask {path.name}")
+        if not cv2.imwrite(str(out / (im.name + ".png")), np.uint8(good >= 254) * 255):
+            raise OSError(f"Cannot store mask {im.name}")
 
     for pair in {(ids[im.name], im.camera_id) for im in model.images.values()}:
         mapping(*pair)

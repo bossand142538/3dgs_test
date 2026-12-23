@@ -94,3 +94,25 @@ test("a denser capture is shown only with intact evidence of improved image spac
   assert.equal(await cameraReview(dir, await proof({ ...motion, initialSelected: 300 })), undefined);
   assert.equal(await cameraReview(dir, evidence), undefined);
 });
+
+test("report edge-only training exclusions only from complete recorded evidence", async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mask-report-"));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  const evidence = {};
+  async function save(name, value) {
+    const data = Buffer.from(JSON.stringify(value));
+    evidence[name] = { bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") };
+    await writeFile(path.join(dir, name), data);
+  }
+  await save("sampling.json", { selected: 10 });
+  const report = "silhouette-review.json";
+  const edgeReview = { checked: 8, extended: 1, newPixels: { "frame_00001.jpg": 70 } };
+  for (const bad of [{ checked: 11 }, { extended: -1 }, { extended: 3 }, { newPixels: [70] }, { newPixels: { a: 0 } }]) {
+    await save(report, { edgeReview: { ...edgeReview, ...bad } });
+    assert.equal(await cameraReview(dir, evidence), undefined);
+  }
+  await save(report, { edgeReview });
+  assert.deepEqual(await cameraReview(dir, evidence), { edgeMasks: { checked: 8, extended: 1 } });
+  await writeFile(path.join(dir, report), "{}");
+  assert.equal(await cameraReview(dir, evidence), undefined);
+});

@@ -59,6 +59,8 @@ def inputs(work, *, create_track=False):
     if (root / "silhouette-review.json").is_file():
         names.add("silhouette-review.json")
         folders.append(root / "feature-masks")
+        if (root / "partial-masks").is_dir():
+            folders.append(root / "partial-masks")
     if (root / "loop-closure.json").is_file():
         names.update(("loop-closure.json", "registration.json", "sparse-model.txt"))
     for name in (
