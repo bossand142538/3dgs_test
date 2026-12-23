@@ -150,10 +150,12 @@ def summarize(rows, label):
     return metrics
 
 
-def partition_results(rows, times):
+def partition_results(rows, times, *, test_only=False):
     """Reserve complete capture times for reporting, separate from variant selection."""
     partitions = {}
-    for key, selected in [("selection", sorted(times)[1::2]), ("test", sorted(times)[::2])]:
+    selection = [] if test_only else sorted(times)[1::2]
+    test = sorted(times) if test_only else sorted(times)[::2]
+    for key, selected in [("selection", selection), ("test", test)]:
         keep = set(selected)
         views = [r for r in rows if capture(r["name"]) in keep]
         depth = [r for r in views if "depth_pixels" in r]
@@ -241,6 +243,7 @@ def compare(
     opacity_audit=False,
     rgb_only=False,
     review_pixels=None,
+    common_test=False,
 ):
     import mlx.core as mx
     from refine_room import camera_batch_arrays, image_to_u8, load_colmap_scene, render
@@ -251,6 +254,8 @@ def compare(
     sources = (data, work / "stereo", audit_dir, split.parent, baseline.parent, enhanced.parent)
     if output.resolve() in {source.resolve() for source in sources}:
         raise ValueError("Choose a comparison directory separate from the inputs")
+    if common_test and (not rgb_only or labels):
+        raise ValueError("Only sensor RGB comparisons can use shared reporting views")
     if rgb_only and (not same_sensor or opacity_audit):
         raise ValueError("An RGB-only comparison needs the same sensor and no depth audit")
     if review_pixels is not None and not rgb_only:
@@ -277,10 +282,25 @@ def compare(
         )
         original = {cam.image_name: cam for cam in old.cameras}
         previous = json.loads(baseline_split.read_text())
-        if evaluation_views(original, previous, audit) != (scored, depth_names):
-            raise ValueError("Models must have the same held-out evaluation views")
-        if (labels or rgb_only) and set(previous["withheld"]) - set(previous["fully_masked_views"]) != rgb_names:
-            raise ValueError("Different sets of usable physical captures in the benchmark")
+        if common_test:
+            from common_test_views import common_test_views
+
+            old_audit = json.loads((baseline_work / "stereo-audit/metrics.json").read_text())
+            evaluation_views(original, previous, old_audit)
+            rgb_names, shared = common_test_views(
+                previous,
+                saved,
+                json.loads((baseline_work / "sampling.json").read_text()),
+                json.loads((work / "sampling.json").read_text()),
+            )
+            depth_names = set()
+        else:
+            if evaluation_views(original, previous, audit) != (scored, depth_names):
+                raise ValueError("Models must have the same held-out evaluation views")
+            if (labels or rgb_only) and (
+                set(previous["withheld"]) - set(previous["fully_masked_views"]) != rgb_names
+            ):
+                raise ValueError("Different sets of usable physical captures in the benchmark")
         if same_sensor:
             from sensor_comparison import RigComparison, SensorComparison
 
@@ -450,7 +470,11 @@ def compare(
         ),
         **{label: summarize(rows, label) for label in models},
     }
-    summary.update(partition_results(rows, audit["holdout_times"]))
+    if common_test:
+        summary["commonTest"] = shared
+        summary.update(partition_results(rows, shared["times"], test_only=True))
+    else:
+        summary.update(partition_results(rows, audit["holdout_times"]))
     if alignment:
         summary["baseline_alignment"] = {**alignment, "split": str(baseline_split)}
     if sensor is not None:
@@ -466,6 +490,12 @@ def compare(
         summary["rgb_rule"]=(
             "All usable held-out exposures on the common sensor grid and intersection of both masks. "
             "Each reconstruction uses its own estimated pose for that exposure. No depth comparison."
+        )
+    if common_test:
+        summary["comparison"] = "common-test"
+        summary["rgb_rule"] = (
+            "All jointly usable views reserved for reporting in both verified jobs. "
+            "Same sensor exposures and intersection of both masks, no depth comparison."
         )
     if opacity_audit:
         summary["early_alpha_rule"]=(

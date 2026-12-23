@@ -71,9 +71,11 @@ def instances(paths, out):
             subprocess.run(args, check=True)
 
 
-def semantic_masks(paths):
+def _semantic_batches(paths, device, batch_size):
+    """Bound memory to one batch. Publish all its predictions or none."""
     os.environ["HF_HUB_OFFLINE"] = "1"
     import torch
+    from itertools import islice
     from PIL import Image
     from transformers import (
         Mask2FormerForUniversalSegmentation,
@@ -84,28 +86,64 @@ def semantic_masks(paths):
     torch.set_num_threads(4)
     model = Mask2FormerForUniversalSegmentation.from_pretrained(
         folder, local_files_only=True, use_safetensors=True
-    ).eval()
+    ).eval().to(device)
     processor = Mask2FormerImageProcessor.from_pretrained(folder, local_files_only=True)
     person = model.config.label2id["person"]
-    with torch.inference_mode():
-        for name, path in paths:
+    paths = iter(paths)
+    while chunk := list(islice(paths, batch_size)):
+        photos = []
+        for name, path in chunk:
             with Image.open(path) as source:
-                photo = source.convert("RGB")
+                photos.append(source.convert("RGB"))
+        with torch.inference_mode():
             inputs = processor(
-                images=photo, return_tensors="pt", size={"width": 448, "height": 448}
+                images=photos, return_tensors="pt", size={"width": 448, "height": 448}
             )
-            pred = model(**inputs)
-            classes = pred.class_queries_logits.softmax(-1)[0, :, :-1]
-            masks = pred.masks_queries_logits.sigmoid()[0]
-            probs = torch.einsum("qc,qhw->chw", classes, masks)
-            ratio = probs[person] / probs.sum(0).clamp_min(1e-3)
-            best = (classes[:, person, None, None] * masks).amax(dim=0)
-            score = torch.maximum(ratio, best)
-            probs[person] = 0
-            other = probs.amax(dim=0).clamp_max(1)
-            if not torch.isfinite(score).all() or not torch.isfinite(other).all():
-                raise ValueError("Non-finite semantic mask")
-            yield name, photo.size, score.numpy(), other.numpy()
+            pred = model(**inputs.to(device))
+            # The GPU runs the network. Keep class competition and all thresholds
+            # in the same float32 CPU implementation for every backend.
+            classes = pred.class_queries_logits.cpu().softmax(-1)[:, :, :-1]
+            masks = pred.masks_queries_logits.cpu().sigmoid()
+            rows = []
+            for (name, _), photo, c, m in zip(chunk, photos, classes, masks, strict=True):
+                probs = torch.einsum("qc,qhw->chw", c, m)
+                ratio = probs[person] / probs.sum(0).clamp_min(1e-3)
+                best = (c[:, person, None, None] * m).amax(dim=0)
+                score = torch.maximum(ratio, best)
+                probs[person] = 0
+                other = probs.amax(dim=0).clamp_max(1)
+                if not torch.isfinite(score).all() or not torch.isfinite(other).all():
+                    raise FloatingPointError("Non-finite semantic mask")
+                rows.append((name, photo.size, score.numpy(), other.numpy()))
+            del pred, inputs, classes, masks
+        yield rows
+
+
+def semantic_masks(paths):
+    try:
+        for batch in _semantic_batches(paths, "cpu", 1):
+            yield from batch
+    except FloatingPointError as error:
+        raise ValueError("Non-finite semantic mask") from error
+
+
+def training_edge_masks(paths, report):
+    """Accelerate additional exclusions only. A failed batch restarts on CPU."""
+    import torch
+
+    stats = report["edgeInference"] = {"mpsViews": 0, "cpuViews": 0}
+    if torch.backends.mps.is_available():
+        try:
+            for batch in _semantic_batches(paths, "mps", 4):
+                stats["mpsViews"] += len(batch)
+                yield from batch
+        except (RuntimeError, FloatingPointError) as error:
+            stats["fallback"] = type(error).__name__
+    remaining = paths[stats["mpsViews"] :]
+    if remaining:
+        for row in semantic_masks(remaining):
+            stats["cpuViews"] += 1
+            yield row
 
 
 def person_probabilities(paths, out):

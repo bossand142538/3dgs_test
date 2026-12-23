@@ -35,8 +35,11 @@ def compare_jobs(
     review=False,
     boundary_review=False,
     rgb_only=False,
+    common_test=False,
 ):
     """Compare on a common grid. The stereo audit always comes from the current job."""
+    if common_test and (not rgb_only or labels):
+        raise ValueError("Common reporting views require --rgb-only without labels")
     if rgb_only and (opacity_audit or boundary_review):
         raise ValueError("Depth and boundary diagnostics require aligned trajectories")
     if grid not in ("current", "previous", "observations"):
@@ -77,6 +80,7 @@ def compare_jobs(
         labels=labels,
         opacity_audit=opacity_audit,
         rgb_only=rgb_only,
+        common_test=common_test,
         review_pixels=writer,
         observations=observations,
     )
@@ -102,6 +106,11 @@ if __name__ == "__main__":
         "--rgb-only",
         action="store_true",
         help="Compare the same physical exposures even when trajectories differ. Excludes depth.",
+    )
+    parser.add_argument(
+        "--common-test",
+        action="store_true",
+        help="Use only views reserved for final reporting in both jobs. Requires --rgb-only.",
     )
     parser.add_argument("--opacity-audit", action="store_true")
     parser.add_argument(

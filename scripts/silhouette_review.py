@@ -41,10 +41,19 @@ def review_components(mask, person, other):
     return output, evidence
 
 
+def _predictions(queries, edge_queries, summary):
+    from person_edges import semantic_masks, training_edge_masks
+
+    if queries:
+        yield from semantic_masks(queries)
+    if edge_queries:
+        yield from training_edge_masks(edge_queries, summary)
+
+
 def review_masks(work, photos, masks, times=None, training_only=None):
     from partial_people import additions, broad_boxes, review_plan, silhouettes
     from person_detector import detector, detections, SHA256
-    from person_edges import semantic_masks, REVISION
+    from person_edges import REVISION
     from preview_audit import samples
 
     if len(photos) != len(masks) or len({photo.name for photo in photos}) != len(photos):
@@ -74,12 +83,20 @@ def review_masks(work, photos, masks, times=None, training_only=None):
                     queries.append((i, photos[i]))
             release = {i for i, _ in queries}
             plan = review_plan(times, boxes, masks)
-            queries = [(i, photos[i]) for i in sorted(release.union(plan))]
+            # The GPU may only add training exclusions. Any inference that
+            # can release pixels or affect the camera solve stays on CPU.
+            extra = sorted(set(plan) - release)
+            if training_only is not None and len(extra) >= 32:
+                edge_queries = [(i, photos[i]) for i in extra]
+            else:
+                edge_queries = []
+                queries = [(i, photos[i]) for i in sorted(release.union(plan))]
             candidates = {}
             pending = {}
             try:
+                predictions = _predictions(queries, edge_queries, summary)
                 for (i, _, person, other), (expected, _) in zip(
-                    semantic_masks(queries) if queries else (), queries, strict=True
+                    predictions, queries + edge_queries, strict=True
                 ):
                     if i != expected:
                         raise ValueError("Out-of-order semantic mask")
