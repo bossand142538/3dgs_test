@@ -1,12 +1,15 @@
 """Geometry gates must hold without any object or scene labels."""
 
+import json
 import sys
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from pathlib import Path
 import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from sensor_comparison import rig_coordinates
+from sensor_comparison import RigComparison, rig_coordinates
 from x4.lens_projection import ROTS
 from x4.refine_lenses import accept, check_review, plausible, triangulate_others
 
@@ -76,6 +79,42 @@ class LensValidationTest(unittest.TestCase):
             [*raw[:2], 814, *raw[3:]],
         ):
             self.assertFalse(plausible(raw, p))
+
+    def test_identical_lens_grid_bypasses_only_colour_resampling(self):
+        raw = [440.0, 441.0, 800, 800, 0.05, 0.01, -0.01, 0.0008]
+        k = np.array([[11.0, 0, 12], [0, 11.0, 12], [0, 0, 1]])
+        size = (24, 24)
+        pixels = np.random.default_rng(823).random((24, 24, 3), dtype=np.float32)
+        with TemporaryDirectory() as temp, patch.object(RigComparison, "common_pixels"):
+            first, second = Path(temp) / "first", Path(temp) / "second"
+            for root in (first, second):
+                cameras = []
+                for lens in ("a", "b"):
+                    coeff = raw.copy()
+                    if lens == "b" and root == second:
+                        coeff[0] = np.nextafter(coeff[0], np.inf)
+                    cameras.append(dict(image_prefix=lens + "/", camera_params=coeff))
+                    path = root / "raw" / lens / "0001.jpg"
+                    path.parent.mkdir(parents=True)
+                    path.write_bytes(b"matching exposure")
+                (root / "sfm").mkdir()
+                (root / "sfm/calibrated-rig.json").write_text(json.dumps([dict(cameras=cameras)]))
+            pair = RigComparison((first, k), (second, k.copy()), size, (12, 12))
+            for heading, bypass in (("a_down", True), ("b_down", False), ("a_left", True)):
+                pair.target(heading + "/frame_00001.jpg")
+                sampled = pair.project("baseline", pixels)
+                self.assertEqual(np.shares_memory(sampled, pixels), bypass)
+                if bypass:
+                    np.testing.assert_array_equal(sampled, pixels)
+                self.assertEqual(pair.project("baseline", pixels[..., 0], depth=True).shape, (12, 12))
+            shifted = k.copy()
+            shifted[0, 2] += 0.75
+            pair = RigComparison((first, shifted), (second, k), size, (12, 12))
+            pair.target("a_mid/frame_00001.jpg")
+            self.assertFalse(np.shares_memory(pair.project("baseline", pixels), pixels))
+            (second / "raw/a/0001.jpg").write_bytes(b"wrong exposure")
+            with self.assertRaisesRegex(ValueError, "exposure differs"):
+                pair.target("a_mid/frame_00001.jpg")
 
     def test_fisheye_pair_targets_the_same_pixels_even_beyond_90_degrees(self):
         old = np.array([440.0, 441, 800, 800, 0.05, 0.01, -0.01, 0.0008])

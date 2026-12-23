@@ -145,6 +145,7 @@ class RigComparison(SensorComparison):
         self.observations = observations
         self.size, self.stereo = size, stereo_size
         self.heading = None
+        self.same_color_grid = False
         self.lenses = {}
         for label, root in self.roots.items():
             source = json.loads((root / "sfm/calibrated-rig.json").read_text())
@@ -167,6 +168,12 @@ class RigComparison(SensorComparison):
         if heading != self.heading:
             left = self.lenses["baseline"][lens]
             right = self.lenses["enhanced"][lens]
+            # Inverting an identical lens and resampling it with cubic filtering
+            # can move a value across an 8-bit boundary. Keep the ray validity
+            # maps for masks/depth, but avoid filtering already aligned colour.
+            self.same_color_grid = np.array_equal(left, right) and np.array_equal(
+                self.earlier, self.current
+            )
             for maps, size in ((self.color, self.size), (self.depth, self.stereo)):
                 k = self.current * np.array(
                     [[size[0] / self.size[0]], [size[1] / self.size[1]], [1.0]]
@@ -185,7 +192,7 @@ class RigComparison(SensorComparison):
         return self.common_pixels(name, space / "images" / name)
 
     def project(self, label, pixels, depth=False):
-        if not depth and label == "enhanced":
+        if not depth and (label == "enhanced" or self.same_color_grid):
             return np.asarray(pixels)
         if not depth:
             return cv2.remap(np.asarray(pixels), self.color[label], None, cv2.INTER_CUBIC)
