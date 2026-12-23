@@ -2,15 +2,35 @@
 # Install GPU-native wheels without changing the interpreter used by Colab/Drive.
 set -euo pipefail
 
-env_dir=/content/splat-env
+if [[ "$(uname -sm)" != 'Linux x86_64' ]]; then
+  echo 'Use this installer on Linux x86_64 with NVIDIA. Apple Silicon setup is in README.md.' >&2
+  exit 1
+fi
+if ! command -v nvidia-smi >/dev/null; then
+  echo 'An NVIDIA driver and nvidia-smi are required. On Colab select an L4 or A100 runtime.' >&2
+  exit 1
+fi
+project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+if [[ -d /content && -w /content && ( -n "${COLAB_RELEASE_TAG:-}" || -n "${COLAB_GPU:-}" || -d /content/drive ) ]]; then
+  default_dir=/content/splat-env
+else
+  default_dir="$project_dir/.venv-nvidia"
+fi
+env_dir=${SPLAT_ENV_DIR:-"$default_dir"}
+mkdir -p "$(dirname -- "$env_dir")"
+env_dir=$(cd "$(dirname -- "$env_dir")" && printf '%s/%s' "$PWD" "$(basename -- "$env_dir")")
 runtime_python="$env_dir/bin/python"
 capability=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -1 | xargs)
 if [[ ! "$capability" =~ ^[0-9]+\.[0-9]+$ ]]; then
-  echo 'A Colab NVIDIA GPU runtime is required.' >&2
+  echo 'An NVIDIA CUDA device is required.' >&2
   exit 1
 fi
 nvidia-smi --query-gpu=name,compute_cap,memory.total,driver_version --format=csv
 if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+  if [[ $EUID -ne 0 ]] || ! command -v apt-get >/dev/null; then
+    echo 'Install FFmpeg with ffprobe on your system and re-run setup.' >&2
+    exit 1
+  fi
   apt-get -qq update
   DEBIAN_FRONTEND=noninteractive apt-get -qq install -y ffmpeg
 fi
@@ -18,8 +38,19 @@ fi
 if (( ${capability%%.*} < 10 )); then
   # The upstream wheel has native SASS through Hopper. Closely matched binary
   # versions avoid compiling gsplat for every new Colab session.
-  if ! command -v uv >/dev/null; then python3 -m pip -q install uv; fi
-  if [[ ! -x "$runtime_python" ]]; then uv venv --python 3.10 "$env_dir"; fi
+  if ! command -v uv >/dev/null; then
+    # Do not modify the notebook's Python environment or a Linux system Python.
+    bootstrap=$(mktemp -d)
+    trap 'rm -rf -- "$bootstrap"' EXIT
+    python3 -m pip -q install --no-deps --target "$bootstrap" uv
+    export PATH="$bootstrap/bin:$PATH"
+  fi
+  if [[ ! -x "$runtime_python" ]]; then
+    uv venv --python 3.10 "$env_dir"
+  elif ! "$runtime_python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 10))'; then
+    echo "Set SPLAT_ENV_DIR to a new directory for this Python 3.10 worker." >&2
+    exit 1
+  fi
   package_installer=(uv pip install --python "$runtime_python")
   pytorch=https://download-r2.pytorch.org/whl/cu124
   gsplat=https://github.com/nerfstudio-project/gsplat/releases/download/v1.5.3
@@ -33,7 +64,7 @@ if (( ${capability%%.*} < 10 )); then
 else
   # Blackwell requires sm_100 or later. Conda-forge's gsplat CUDA 12.9
   # binary covers these GPUs while retaining the same training API.
-  export MAMBA_ROOT_PREFIX=/content/splat-mamba
+  export MAMBA_ROOT_PREFIX="${SPLAT_MAMBA_DIR:-$(dirname -- "$env_dir")/splat-mamba}"
   mamba="$MAMBA_ROOT_PREFIX/bin/micromamba"
   if [[ ! -x "$mamba" ]]; then
     mkdir -p "$MAMBA_ROOT_PREFIX"
@@ -88,3 +119,4 @@ if not (alpha.max().item() > 0 and torch.isfinite(means.grad).all().item()):
     raise RuntimeError("GPU rasterization/gradient preflight failed")
 print("CUDA rasterization and backpropagation passed.", flush=True)
 PY
+printf 'Studio Python: %s\n' "$runtime_python"

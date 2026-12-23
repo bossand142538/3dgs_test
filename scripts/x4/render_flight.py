@@ -201,6 +201,7 @@ def main():
     parser.add_argument("--seconds", type=float, default=7.5)
     parser.add_argument("--fps", type=int, default=24)
     parser.add_argument("--automatic", action="store_true")
+    parser.add_argument("--flight-source", type=Path, help="X4 motion data for the preview only")
     parser.add_argument("--long-edge", type=int, default=1440)
     parser.add_argument("--display", type=Path)
     args = parser.parse_args()
@@ -224,7 +225,16 @@ def main():
         if rig:
             from x4.flight_direction import guided_rotations
 
-            rotations, guidance = guided_rotations(scene, indices, centers, rotations, times)
+            down = sensor = None
+            if args.flight_source and by_capture and args.view == "a_mid":
+                from x4.flight_horizon import horizon
+
+                down, sensor = horizon(args.flight_source, times, rotations)
+            rotations, guidance = guided_rotations(
+                scene, indices, centers, rotations, times, world_down=down
+            )
+            if sensor and guidance:
+                guidance.update(horizon=sensor, pitch=2.0)
         mats, positions, args.start, args.end = automatic_path(
             indices, centers, rotations, times, nframes
         )

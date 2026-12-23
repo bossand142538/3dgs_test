@@ -3,7 +3,10 @@ import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { Color, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createViewTextures } from "./view-textures.js";
-import { fitProjection, trainedProjection } from "./display-sampling.js";
+import { farLimit, fitProjection, nearLimit, trainedProjection } from "./display-sampling.js";
+import { decodeScene, decodeSceneChunks, readScene } from "./scene-bytes.js";
+import { renderProcessing } from "./processing.js";
+import { renderRouteLinks } from "./route-links.js";
 
 const byId = (id) => document.getElementById(id);
 const viewport = byId("viewport");
@@ -27,6 +30,10 @@ const job = new URLSearchParams(location.search).get("job");
 const jobId = /^[0-9a-f-]{36}$/.test(job || "") ? job : null;
 const embedded = document.getElementById("embedded-scene");
 const snapshot = embedded ? JSON.parse(embedded.textContent) : null;
+if (snapshot?.scene?.processing?.navigation) {
+  renderRouteLinks(byId("route-links"), snapshot.scene.processing.navigation);
+}
+if (embedded) embedded.textContent = "";
 const sceneRoot = snapshot ? null : new URL(jobId ? `/api/jobs/${jobId}/scene/` : `${import.meta.env.BASE_URL}scene/${sceneId ? `${sceneId}/` : ""}`, window.location.origin);
 const asset = (file) => snapshot ? snapshot.assets[file] : new URL(file, sceneRoot).href;
 
@@ -60,6 +67,18 @@ function showStats(meta) {
   byId("video-name").textContent = video.name || "input.mp4";
   byId("video-info").textContent = `${video.width} × ${video.height} · ${video.duration.toFixed(1)} วินาที`;
   byId("frames").textContent = `${number.format(stats.frames)} / ${number.format(stats.sampledFrames)}`;
+  const measured = data => {
+    const camera = meta.automatic?.camera || (/\.insv$/i.test(video.name) ? "x4" : "perspective");
+    renderProcessing(byId("model-processing"), data, camera);
+    byId("frames").parentElement.hidden = Number.isInteger(data?.counts?.registeredCaptures);
+  };
+  if (meta.processing) measured(meta.processing);
+  else if (!snapshot && jobId) {
+    // Older signed jobs have measured clocks beside the published scene.
+    // Load those without touching the saved model or blocking WebGL.
+    fetch(`/api/jobs/${jobId}/processing`, {cache: "no-store"})
+      .then(response => response.ok ? response.json() : null).then(measured).catch(() => {});
+  }
   byId("points").parentElement.hidden = !Number.isFinite(stats.points);
   byId("error").parentElement.hidden = !Number.isFinite(stats.reprojectionError);
   if (Number.isFinite(stats.points)) byId("points").textContent = number.format(stats.points);
@@ -93,7 +112,7 @@ function showModelStats(model, evalFrames) {
     stat.parentElement.hidden = !Number.isFinite(count);
     if (Number.isFinite(count)) stat.textContent = number.format(count);
   }
-  byId("steps-label").textContent = model.surfaceEvidence || (!jobId && model.id !== "540p") ? "รอบเทรนเพิ่ม" : "รอบเทรน";
+  byId("steps-label").textContent = model.surfaceEvidence || (!jobId && !["540p", "cuda", "automatic"].includes(model.id)) ? "รอบเทรนเพิ่ม" : "รอบเทรน";
   byId("steps").textContent = number.format(model.steps);
   byId("engine").textContent = model.engine;
   byId("quality").hidden = !Number.isFinite(model.evalPsnr);
@@ -114,6 +133,13 @@ function showModelStats(model, evalFrames) {
   offline.hidden = Boolean(snapshot);
   offline.href = "/api/offline?" + new URLSearchParams(jobId ? {job:jobId,model:model.id} : {scene:sceneId || "",model:model.id});
   offline.download = (sceneId || jobId || "scene") + ".html";
+  if (snapshot?.stream) {
+    download.hidden = offline.hidden = false;
+    download.href = download.download = "scene.ply";
+    offline.href = offline.download = "viewer.html";
+    packed.hidden = model.model !== "scene.spz";
+    packed.href = packed.download = "scene.spz";
+  }
   downloadGlb.hidden = !model.glb;
   byId("export").hidden = !document.querySelector("#downloads a:not([hidden])");
   if (model.glb) {
@@ -160,6 +186,11 @@ async function start() {
   showStats(meta);
   poster.src = asset(initialShot.image);
   poster.hidden = false;
+  if (snapshot?.stream && location.protocol === "file:") {
+    updateStatus("เปิดไฟล์ออฟไลน์", "loading");
+    showMessage("ดาวน์โหลดและเปิด viewer.html จากโฟลเดอร์เดียวกันใน Drive เพื่อดูฉากออฟไลน์");
+    return;
+  }
 
   if (!variants.length) {
     updateStatus("กำลังเทรนโมเดล", "loading");
@@ -185,7 +216,18 @@ async function start() {
   viewport.prepend(renderer.domElement);
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(55, 1, meta.radius * 0.006, Math.max(meta.radius * 50, meta.farClip || 0));
+  const camera = new PerspectiveCamera(55, 1, meta.radius * 0.006, farLimit(meta));
+  const normalNear = camera.near;
+  const clearNear = nearLimit(meta, normalNear);
+  const clipInput = byId("clip-near");
+  if (clipInput && clearNear !== null) {
+    byId("clip-option").hidden = false;
+    clipInput.checked = false;
+    clipInput.onchange = () => {
+      camera.near = clipInput.checked ? clearNear : normalNear;
+      resize();
+    };
+  }
   camera.up.fromArray(meta.up);
   camera.position.fromArray(initialShot.position);
   const focus = new Vector3().fromArray(meta.focus);
@@ -292,10 +334,28 @@ async function start() {
   let activeModel;
   let latestRequest = 0;
 
-  function loadModel(variant) {
+  async function loadModel(variant) {
     if (modelCache.has(variant.id)) return modelCache.get(variant.id);
+    let source;
+    if (snapshot?.stream) {
+      progress.hidden = false;
+      progress.max = snapshot.stream.bytes;
+      progress.value = 0;
+      const fileBytes = await readScene(variant.model, snapshot.stream.bytes, loaded => {
+        progress.value = loaded;
+      });
+      source = {fileBytes, fileName: variant.model};
+    } else if (snapshot) {
+      const fileBytes = snapshot.modelBytes
+        ? decodeSceneChunks(document.querySelectorAll("script.splat-chunk"), snapshot.modelBytes)
+        : decodeScene(snapshot.model);
+      source = {fileBytes, fileName: variant.model};
+      snapshot.model = null;
+    } else {
+      source = {url: asset(variant.model)};
+    }
     const mesh = new SplatMesh({
-      ...(snapshot ? {fileBytes: Uint8Array.from(atob(snapshot.model), c => c.charCodeAt(0)), fileName:variant.model} : {url: asset(variant.model)}),
+      ...source,
       extSplats: true,
       raycastable: false,
       onProgress(event) {
@@ -309,6 +369,9 @@ async function start() {
     const loaded = mesh.initialized.then(() => {
       if (mesh.numSplats !== variant.splats) throw new Error(`Unexpected splat count for ${variant.id}`);
       if (variant.rotation) mesh.quaternion.fromArray(variant.rotation);
+      if (variant.model.endsWith(".spz") && [2, 4, 8, 16].includes(variant.spzWorldScale)) {
+        mesh.scale.setScalar(variant.spzWorldScale);
+      }
       return mesh;
     }).catch((error) => {
       modelCache.delete(variant.id);
@@ -447,7 +510,9 @@ reload.addEventListener("click", () => window.location.reload());
 start().catch((error) => {
   console.error(error);
   updateStatus("โหลดไม่สำเร็จ", "error");
-  showMessage("เปิดโมเดลไม่ได้ กรุณาตรวจว่าเบราว์เซอร์รองรับ WebGL 2 แล้วลองใหม่");
+  showMessage(snapshot?.stream
+    ? "ตรวจการเชื่อมต่อ Colab และ WebGL 2 หรือดาวน์โหลด viewer.html จาก Drive แล้วเปิดในเบราว์เซอร์"
+    : "เปิดโมเดลไม่ได้ กรุณาตรวจว่าเบราว์เซอร์รองรับ WebGL 2 แล้วลองใหม่");
   progress.hidden = true;
   reload.hidden = false;
 });

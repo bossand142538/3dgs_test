@@ -3,13 +3,14 @@ import { storageProfile } from "./storage-profile.js";
 import { scenePreset } from "./quality-modes.js";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { matchDrop, pickVideo, selectedVideo, linkVideo, previewVideo } from "./local-video.js";
+import { access, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
+import path from "node:path";
+
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { publishedFile } from "./published-file.js";
+import { publishedFile, publishedRoute, routesAvailable } from "./published-file.js";
 
 const exec = promisify(execFile);
 const finished = new Set(["stopped", "done", "error"]);
@@ -52,6 +53,19 @@ async function latestPreview(folder) {
   return null;
 }
 
+// The gallery polls while jobs run. Read the final split once per completed
+// job, using the same field allowlist as the offline publication step.
+const measuredJobs = new Map();
+function recordedProcessing(folder, timings, provenance) {
+  const version = provenance?.completed || timings?.totalSeconds;
+  const cached = measuredJobs.get(folder);
+  if (cached && cached.version === version) return cached.data;
+  const data = exec(python, [path.join(root, "scripts/processing_summary.py"), path.join(folder, "reconstruction")],
+    {timeout: 10000}).then(({stdout}) => JSON.parse(stdout)).catch(() => null);
+  measuredJobs.set(folder, {version, data});
+  return data;
+}
+
 async function completionInfo(folder) {
   // Historical jobs may have timings but no automated validation.
   async function report(name) {
@@ -64,6 +78,7 @@ async function completionInfo(folder) {
   }
   const [timings, provenance] = await Promise.all([report("timings"), report("provenance")]);
   const info = timings ? { timings } : {};
+  if (timings || provenance) info.processing = await recordedProcessing(folder, timings, provenance);
   if (provenance?.automatic?.renderedViewsOnly) {
     const [audit, selection, film] = await Promise.all([report("render-audit"), report("selection"), report("preview-audit")]);
     if (audit && selection) {
@@ -200,16 +215,10 @@ async function readJob(id, withImage = true) {
   return { ...job, ...state, preview, live };
 }
 
-async function upload(req, res) {
+async function createJob(req, res) {
   const mode = req.headers["x-scene-mode"] || "detail";
-  if (req.headers["content-type"] !== "application/octet-stream" || !req.headers["x-video-name"]) {
-    throw problem(415, "กรุณาเลือกไฟล์วิดีโอ");
-  }
-  let name;
-  try { name = decodeURIComponent(req.headers["x-video-name"]); } catch { throw problem(400, "ชื่อไฟล์ไม่ถูกต้อง"); }
-  if (!name || /[/\\\x00-\x1f\x7f]/u.test(name) || Buffer.byteLength(name) > 255 || !/\.(mp4|m4v|mov|webm|mkv|insv)$/i.test(name)) {
-    throw problem(400, "เลือกไฟล์ INSV (Insta360 X4), MP4, MOV, M4V, WebM หรือ MKV");
-  }
+  const video = await selectedVideo(req.headers["x-video-token"]);
+  const { name, info: { size } } = video;
   const isX4 = /\.insv$/i.test(name);
   const selected = scenePreset(isX4 ? "x4" : "normal", mode);
   if (!selected) throw problem(400, "รูปแบบการประมวลผลไม่ถูกต้อง");
@@ -240,14 +249,10 @@ async function upload(req, res) {
   const id = randomUUID();
   const folder = path.join(jobs, id);
   await mkdir(path.join(folder, "source"), { recursive: true });
-  let size = 0;
   let started = false;
   try {
-    const file = path.join(folder, "source", name);
-    await pipeline(req, createWriteStream(file, { flags: "wx" }));
-    size = (await stat(file)).size;
-    if (!size) throw problem(400, "ไฟล์ว่าง กรุณาเลือกวิดีโออีกครั้ง");
-    const job = { id, name, size, mode, ...settings, created: new Date().toISOString() };
+    await linkVideo(video, folder);
+    const job = { id, name, size, linked: true, mode, ...settings, created: new Date().toISOString() };
     await writeFile(path.join(folder, "job.tmp"), JSON.stringify(job));
     await rename(path.join(folder, "job.tmp"), path.join(folder, "job.json"));
     const log = await open(path.join(folder, "worker.log"), "a");
@@ -274,6 +279,25 @@ async function handle(req, res) {
     throw problem(403, "เปิด Splat Studio จาก localhost บนเครื่องนี้");
   }
   const parts = req.url.split("?")[0].split("/");
+  if (["GET", "HEAD"].includes(req.method) && parts[2] === "routes") {
+    return publishedRoute(req, res, root, parts.slice(3).join("/"));
+  }
+  if (req.method === "POST" && req.url === "/api/drop-video" && req.headers["x-video-sample"]) {
+    let name;
+    try { name = decodeURIComponent(req.headers["x-video-name"] || ""); }
+    catch { throw problem(400, "ชื่อไฟล์ไม่ถูกต้อง"); }
+    await mkdir(jobs, { recursive: true });
+    const selected = await matchDrop(path.join(root, "input_data"), jobs, name,
+      Number(req.headers["x-video-size"]), req.headers["x-video-sample"]);
+    return json(res, 200, selected);
+  }
+  if (req.method === "POST" && req.url === "/api/pick-video" && req.headers["x-studio-picker"] === "1") {
+    await mkdir(jobs, { recursive: true });
+    return json(res, 200, await pickVideo(jobs));
+  }
+  if (["GET", "HEAD"].includes(req.method) && parts.length === 4 && parts[2] === "video") {
+    return previewVideo(req, res, parts[3]);
+  }
   if (req.method === "GET" && parts.length === 4 && parts[2] === "capacity" && ["x4", "normal"].includes(parts[3])) {
     await mkdir(jobs, { recursive: true });
     const ids = (await readdir(jobs)).filter(id => idPattern.test(id));
@@ -294,14 +318,15 @@ async function handle(req, res) {
     return res.end(html);
   }
   if (parts.length === 3 && parts[2] === "jobs") {
-    if (req.method === "POST") return upload(req, res);
+    if (req.method === "POST") return createJob(req, res);
     if (req.method === "GET") {
       await mkdir(jobs, { recursive: true });
       const ids = (await readdir(jobs)).filter(id => idPattern.test(id));
       const records = await Promise.all(ids.map(id => readJob(id).catch(e => {
-        if (e.code === "ENOENT") return null; // Upload is still being written.
+        if (e.code === "ENOENT") return null; // Job metadata is still being written.
         throw e;
       })));
+      if (await routesAvailable(root)) res.setHeader("X-Studio-Routes", "1");
       return json(res, 200, records.filter(Boolean).sort((a, b) => b.created.localeCompare(a.created)));
     }
   }
@@ -328,12 +353,18 @@ async function handle(req, res) {
     await rename(folder, deleting);
     try {
       await rm(deleting, { recursive: true, maxRetries: 3 });
+      measuredJobs.delete(folder);
     } catch (error) {
       await rename(deleting, folder);
       throw error;
     }
     res.writeHead(204);
     return res.end();
+  }
+  if (req.method === "GET" && parts.length === 5 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "processing") {
+    const job = await readJob(parts[3], false);
+    if (job.stage !== "done" || !job.processing) throw problem(404, "ไม่มีบันทึกการประมวลผล");
+    return json(res, 200, job.processing);
   }
   if (req.method === "GET" && parts.length === 5 && parts[2] === "jobs" && idPattern.test(parts[3]) && parts[4] === "report") {
     const job = await readJob(parts[3], false);

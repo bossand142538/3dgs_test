@@ -1,4 +1,4 @@
-"""Train and score CUDA Gaussian splats on an X4 pinhole COLMAP scene."""
+"""Train and score CUDA Gaussian splats on a pinhole COLMAP scene."""
 
 import argparse
 import json
@@ -27,8 +27,9 @@ def write_json(path, data):
 class Targets:
     """Decode targets once; store uint8 RGBA in spare VRAM or local disk."""
 
-    def __init__(self, data, views, size, digest):
-        shape = (len(views), size, size, 4)
+    def __init__(self, data, views, size, digest, *, accelerate=False):
+        width, height = views[0].dimensions(size)
+        shape = (len(views), height, width, 4)
         free, total = torch.cuda.mem_get_info()
         needs = math.prod(shape)
         if needs < min(free * 0.45, free - min(total * 0.7, 14 * 1024**3)):
@@ -45,15 +46,25 @@ class Targets:
             flush=True,
         )
         with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as pool:
-            for start in range(0, len(views), 16):
-                batch = views[start : start + 16]
-                images = pool.map(lambda view: load_rgba(data, view, size), batch)
-                for view, rgba in zip(batch, images):
-                    self.fractions[view.image_name] = float(
-                        np.count_nonzero(rgba[..., 3]) / (size * size)
-                    )
-                    digest.update(rgba)
-                    self.storage[view.index].copy_(torch.from_numpy(rgba))
+            def standard():
+                for start in range(0, len(views), 16):
+                    batch = views[start : start + 16]
+                    images = pool.map(lambda view: load_rgba(data, view, size), batch)
+                    yield from zip(batch, images, strict=True)
+
+            rows = standard()
+            self.decoding = {"method": "pillow"}
+            if accelerate and len(views) >= 128:
+                from gpu_train_decode import select, stream
+
+                load = select(data, views, size, pool, load_rgba, self.decoding)
+                rows = stream(load, views)
+            for view, rgba in rows:
+                self.fractions[view.image_name] = float(
+                    np.count_nonzero(rgba[..., 3]) / (width * height)
+                )
+                digest.update(rgba)
+                self.storage[view.index].copy_(torch.from_numpy(rgba))
 
     def get(self, view):
         rgba = self.storage[view.index].to("cuda", dtype=torch.float32).div_(255)
@@ -80,10 +91,10 @@ def initialize(xyz, rgb, scene_scale):
     }
 
 
-def render(splats, mat, k, width, height, degree):
+def render(splats, mat, k, width, height, degree, *, near_plane=0.001, depth=False):
     from gsplat import rasterization
 
-    rgb, _, info = rasterization(
+    rgb, alpha, info = rasterization(
         means=splats["means"],
         quats=splats["quats"],
         scales=splats["scales"].exp(),
@@ -95,9 +106,14 @@ def render(splats, mat, k, width, height, degree):
         height=height,
         sh_degree=degree,
         packed=True,
-        near_plane=0.001,
+        near_plane=near_plane,
+        render_mode="RGB+ED" if depth else "RGB",
         far_plane=1e8,
     )
+    if depth:
+        info["expected_depth"] = rgb[..., 3:4]
+        info["alpha"] = alpha
+        rgb = rgb[..., :3]
     return rgb, info
 
 
@@ -135,15 +151,16 @@ def evaluate(splats, val, targets, matrices, intrinsics, args, degree):
             splats,
             matrices[view.index],
             intrinsics[view.index],
-            args.size,
-            args.size,
+            target.shape[2],
+            target.shape[1],
             degree,
         )
         mse = ((pred - target).square() * mask).mean() / mask.mean()
         psnr = -10 * torch.log10(mse.clamp_min(1e-12))
         ssim = masked_ssim(pred, target, mask)
         path = folder / f"{view.index:05d}.jpg"
-        Image.fromarray(np.concatenate((pixels(target), pixels(pred)), axis=1)).save(
+        reference = target * mask if getattr(args, "studio", False) else target
+        Image.fromarray(np.concatenate((pixels(reference), pixels(pred)), axis=1)).save(
             path, quality=91
         )
         rows.append(
@@ -172,9 +189,36 @@ def evaluate(splats, val, targets, matrices, intrinsics, args, degree):
 
 
 @torch.no_grad()
+def viewer_thumbnails(splats, views, matrices, intrinsics, args, degree):
+    """Only render the trained scene into the public viewer's camera strip."""
+    group = sorted(
+        (v for v in views if capture(v)[1] in ("a_mid", "main")),
+        key=lambda v: v.image_name,
+    )
+    for index in np.linspace(0, len(group) - 1, min(8, len(group))).round().astype(int):
+        view = group[index]
+        width, height = view.dimensions(args.size)
+        frame, _ = render(
+            splats, matrices[view.index], intrinsics[view.index], width, height, degree
+        )
+        image = Image.fromarray(pixels(frame))
+        image.thumbnail((480, 480), Image.Resampling.LANCZOS)
+        path = args.out / "viewer-thumbs" / Path(view.image_name).with_suffix(".webp")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(path, quality=85)
+
+
+@torch.no_grad()
 def make_preview(splats, views, args, degree):
     rate = 24
-    poses, direction, indices = flight(views, args.capture_fps, rate)
+    timestamps = None
+    if getattr(args, "studio", False):
+        prep = json.loads((args.data.parent / "preparation.json").read_text())
+        timestamps = prep.get("registered_timestamps")
+    interval = prep.get("preview_range") if getattr(args, "route", False) else None
+    poses, direction, indices = flight(
+        views, args.capture_fps, rate, timestamps, time_range=interval
+    )
     width, height = 960, 540
     f = width / (2 * math.tan(math.radians(84) / 2))
     k = torch.tensor(
@@ -182,6 +226,14 @@ def make_preview(splats, views, args, degree):
         device="cuda",
         dtype=torch.float32,
     )
+    if direction == "main":
+        # Preserve the field of view, including portrait and off-centre cameras.
+        w, h = views[0].dimensions(args.size)
+        scale = 960 / max(w, h)
+        width, height = (max(2, round(n * scale / 2) * 2) for n in (w, h))
+        k = torch.tensor(views[0].intrinsics, device="cuda")
+        k[0] *= width / w
+        k[1] *= height / h
     temporary = args.out / "preview.partial.mp4"
     command = [
         "ffmpeg",
@@ -227,6 +279,7 @@ def make_preview(splats, views, args, degree):
         "file": "preview.mp4",
         "direction": direction,
         "capture_range": indices,
+        "capture_clock": "decoded" if timestamps else "nominal",
         "frames": len(poses),
         "fps": rate,
     }
@@ -304,6 +357,7 @@ def train(args):
 
     from gsplat.strategy import DefaultStrategy
 
+    started = time.monotonic()
     if not torch.cuda.is_available():
         raise RuntimeError("Connect a Colab NVIDIA GPU runtime before running training")
     torch.manual_seed(1451)
@@ -318,9 +372,21 @@ def train(args):
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     checkpoint = checkpoint_dir / "latest.pt"
     views, xyz, rgb, digest = load_scene(args.data, args.size, args.seeds)
-    targets = Targets(args.data, views, args.size, digest)
+    width, height = views[0].dimensions(args.size)
+    enhanced = getattr(args, "studio", False)
+    if enhanced:
+        from gpu_train_runtime import GPUFirstTargets
+        targets = GPUFirstTargets(args.data, views, args.size, digest, cap=1_000_000)
+    else:
+        targets = Targets(args.data, views, args.size, digest)
     invalid = {name for name, fraction in targets.fractions.items() if fraction == 0}
-    train_views, val, held = split_cameras(views, 13, args.eval_count, invalid)
+    fixed = None
+    if getattr(args, "route", False):
+        # Same global reserve as stereo_training_only, even when adjacent blocks overlap.
+        fixed = {capture(v)[0] for v in views if (capture(v)[0] - 7) % 13 == 0}
+        if not fixed:
+            raise ValueError("No reserved exposure in this route section")
+    train_views, val, held = split_cameras(views, 13, args.eval_count, invalid, fixed)
     if not train_views or not val:
         raise ValueError("Need unmasked views in both training and held-out captures")
     signature = {
@@ -329,6 +395,11 @@ def train(args):
         "size": args.size,
         "version": 1,
     }
+    if fixed is not None:
+        signature["route_holdout"] = sorted(fixed)
+        signature["geometry_version"] = 2
+        if getattr(args, "distant", False):
+            signature["distant"] = 1
     saved = (
         torch.load(checkpoint, map_location="cpu", weights_only=True)
         if checkpoint.is_file()
@@ -352,10 +423,42 @@ def train(args):
         raise ValueError("Camera path has no measurable translational baseline")
     matrices = torch.from_numpy(matrices_np).cuda()
     intrinsics = torch.from_numpy(np.stack([v.intrinsics for v in views])).cuda()
+    guard = guide = None
+    growth_limit = 0.0
+    if fixed is not None:
+        from large_depth import SparseDepthGuide
+        from large_geometry import prepare
+
+        xyz, rgb, guard = prepare(args.data, xyz, rgb)
+        guide = SparseDepthGuide(args.data, train_views, args.size)
+        guard.report["depth_supervision"] = guide.metadata
+        guard.report.update(training_near_plane=0.001, evaluation_near_plane=0.001)
+        if getattr(args, "distant", False):
+            from types import SimpleNamespace
+
+            from route_background import distant_seeds
+            from x4.trajectory import growth_range
+
+            growth_limit = growth_range([
+                SimpleNamespace(viewmat=v.matrix, image_name=v.image_name)
+                for v in train_views
+            ], xyz)
+            guard.report["near_growth_range"] = growth_limit
+
+            points, color, background = distant_seeds(
+                targets, train_views, matrices, intrinsics, scene_scale
+            )
+            guard.report["distant"] = background
+            xyz = np.concatenate([xyz, points])
+            rgb = np.concatenate([rgb, color])
+            print(f"Distant initialization {background}", flush=True)
+        print(f"X4 clip plane {guard.near_plane:.6g}, {guide.metadata}", flush=True)
     initial = saved["splats"] if saved else initialize(xyz, rgb, scene_scale)
     splats = torch.nn.ParameterDict(
         {k: torch.nn.Parameter(v.cuda()) for k, v in initial.items()}
     )
+    if guard is not None and not saved:
+        guard.limit_initial_(splats)
     rates = {
         "means": 1.6e-4 * scene_scale,
         "scales": 0.005,
@@ -369,9 +472,10 @@ def train(args):
         for k, p in splats.items()
     }
     strategy = DefaultStrategy(
-        refine_start_iter=min(500, max(10, args.steps // 25)),
-        refine_stop_iter=int(args.steps * 0.72),
-        reset_every=max(1000, args.steps // 5),
+        refine_start_iter=220 if guard else min(500, max(10, args.steps // 25)),
+        refine_every=120 if guard else 100,
+        refine_stop_iter=round(args.steps * (0.82 if guard else 0.72)),
+        reset_every=max(1400, round(args.steps * 0.55)) if guard else max(1000, args.steps // 5),
     )
     strategy.check_sanity(splats, opts)
     state = strategy.initialize_state(scene_scale=scene_scale)
@@ -387,8 +491,20 @@ def train(args):
         torch.cuda.set_rng_state(saved["cuda_rng"])
         print(f"Resuming step {start_step} of {args.steps}", flush=True)
     del saved, initial, xyz, rgb
+    objective = masked_ssim
+    acceleration = {"ssim": "torch", "target_cache": str(targets.storage.device), "decoding": targets.decoding}
+    if enhanced:
+        from gpu_train_runtime import studio_loss
+        objective = studio_loss(*targets.get(train_views[0]), acceleration, half=guard is None)
+        acceleration["async_staging_buffers"] = len(targets.slots)
+        acceleration["partial_gpu_cache"] = len(targets.fast) if targets.fast is not None else 0
+        print(f"Training acceleration: {acceleration}", flush=True)
     metadata = {
+        "scene_sha256": signature["scene"],
         "size": args.size,
+        "width": width,
+        "height": height,
+        "acceleration": acceleration,
         "steps": args.steps,
         "device": gpu,
         "torch": str(torch.__version__),
@@ -414,7 +530,8 @@ def train(args):
         ),
     )
     start = time.monotonic()
-    sh_interval = max(1, min(1000, args.steps // 4))
+    metadata["load_seconds"] = start - started
+    sh_interval = max(1, min(700 if guard else 1000, args.steps // 4))
     degree = min(3, max(0, start_step - 1) // sh_interval)
     for i in range(start_step, args.steps):
         epoch, offset = divmod(i, len(train_views))
@@ -422,14 +539,28 @@ def train(args):
             order = np.random.default_rng(1451 + epoch).permutation(len(train_views))
         v = train_views[order[offset]]
         target, mask = targets.get(v)
+        if enhanced and offset + 1 < len(train_views):
+            targets.prefetch(train_views[order[offset + 1]])
         degree = min(3, i // sh_interval)
         pred, info = render(
-            splats, matrices[v.index], intrinsics[v.index], args.size, args.size, degree
+            splats, matrices[v.index], intrinsics[v.index], width, height, degree,
+            # Use the same optical frustum for fitting, evaluation and final movies.
+            near_plane=0.001,
+            depth=guide is not None,
         )
         strategy.step_pre_backward(splats, opts, state, i, info)
         l1 = ((pred - target).abs() * mask).mean() / targets.fractions[v.image_name]
-        loss = 0.8 * l1 + 0.2 * (1 - masked_ssim(pred, target, mask, half_size=True))
+        loss = 0.8 * l1 + 0.2 * (1 - objective(pred, target, mask, half_size=guard is None))
+        if guide is not None:
+            depth_loss, _ = guide.loss(v, info["expected_depth"], info["alpha"], mask=mask)
+            loss = loss + (0.06 * min(1.0, (i + 1) / 300)) * depth_loss
         loss.backward()
+        if growth_limit > 0 and i < strategy.refine_stop_iter:
+            # Dampen the split/clone score near the lens as the Metal trainer
+            # does. Gradients of the model parameters have already been computed.
+            with torch.no_grad():
+                weight = (info["depths"] / growth_limit).clamp(0, 1).square()
+                info["means2d"].grad.mul_(weight.reshape(-1, 1))
         opts["means"].param_groups[0]["lr"] = rates["means"] * 0.01 ** (i / args.steps)
         for opt in opts.values():
             opt.step()
@@ -443,6 +574,8 @@ def train(args):
         )
         strategy.step_post_backward(splats, opts, state, i, info, packed=True)
         step = i + 1
+        if guard is not None and (step % 200 == 0 or step == args.steps):
+            guard.training_guard_(splats)
         if step == 1 or step % 250 == 0 or step == args.steps:
             scalar = float(loss.detach())
             if not math.isfinite(scalar):
@@ -463,8 +596,21 @@ def train(args):
             )
     torch.cuda.synchronize()
     training_seconds = elapsed + time.monotonic() - start
+    stage_start = time.monotonic()
+    if guard is not None:
+        with torch.no_grad():
+            keep = guard.export_mask(splats)
+            if keep.sum().item() < 4:
+                raise ValueError("No usable splats outside camera path")
+            splats = {k: p[keep] for k, p in splats.items()}
+        metadata["camera_geometry"] = guard.report
+        metadata["geometry_version"] = signature["geometry_version"]
+        write_json(args.out / "camera_geometry.json", guard.report)
     export_ply(splats, degree, args.out / "scene.ply")
+    metadata["export_seconds"] = time.monotonic() - stage_start
+    stage_start = time.monotonic()
     rows = evaluate(splats, val, targets, matrices, intrinsics, args, degree)
+    metadata["evaluate_seconds"] = time.monotonic() - stage_start
     metrics = {
         key: float(np.mean([v[key] for v in rows]))
         for key in ("final_psnr", "final_ssim")
@@ -475,11 +621,19 @@ def train(args):
         gaussian_count=len(splats["means"]),
         metrics=metrics,
         evaluations=rows,
-        comparison_panels=["Reference", "CUDA 3DGS"],
+        comparison_panels=["Masked reference" if enhanced else "Reference", "CUDA 3DGS"],
         model="scene.ply",
     )
     write_json(args.out / "quality.json", report)
-    report["preview"] = make_preview(splats, views, args, degree)
+    stage_start = time.monotonic()
+    if getattr(args, "route", False) and getattr(args, "flight_source", None):
+        from route_camera import render_views
+        report["preview"] = render_views(splats, views, args, degree, args.flight_source)
+    else:
+        if enhanced:
+            viewer_thumbnails(splats, views, matrices, intrinsics, args, degree)
+        report["preview"] = make_preview(splats, views, args, degree)
+    report["render_seconds"] = time.monotonic() - stage_start
     write_json(args.out / "quality.json", report)
     print(
         json.dumps(
@@ -502,9 +656,18 @@ if __name__ == "__main__":
     p.add_argument("--steps", type=int, default=16000)
     p.add_argument("--eval-count", type=int, default=24)
     p.add_argument("--capture-fps", type=float, default=3)
+    p.add_argument("--flight-source", type=Path, help="Original X4 for preview horizon only")
     p.add_argument("--checkpoint-dir", type=Path)
     p.add_argument("--checkpoint-every", type=int, default=4000)
+    p.add_argument("--studio", action="store_true", help="Benchmark CUDA SSIM, prefetch views and render viewer thumbnails")
+    p.add_argument("--route", action="store_true", help="Use absolute X4 holdout IDs and trim overlapping previews")
+    p.add_argument("--distant", action="store_true", help="Seed distant radiance using consistent training views")
     args = p.parse_args()
+    if args.distant and not args.route:
+        p.error("--distant requires a calibrated route")
+    if args.route:
+        args.studio = True
+        args.check_contrast = True
     if (
         args.size < 24
         or min(args.steps, args.eval_count, args.capture_fps, args.checkpoint_every)

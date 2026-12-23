@@ -97,7 +97,7 @@ def _reference_grid(size, intrinsics):
 
 
 def stereo_depth(reference, peer, *, load_image=image, size=SIZE, near_match=1.55,
-                 depth_limits=(0.35, 65.0)):
+                 depth_limits=(0.35, 65.0), matcher=None):
     R = peer.rotation @ reference.rotation.T
     T = (peer.translation - R @ reference.translation).reshape(3, 1)
     zero = np.zeros(4)
@@ -119,8 +119,11 @@ def stereo_depth(reference, peer, *, load_image=image, size=SIZE, near_match=1.5
         return np.zeros(size[::-1], dtype=np.float32)
     left_min = 0 if flow > 0 else 1 - count
     right_min = 1 - count - left_min
-    left = disparity(rectified[0], rectified[1], left_min, count)
-    right = disparity(rectified[1], rectified[0], right_min, count)
+    if matcher is None:
+        left = disparity(rectified[0], rectified[1], left_min, count)
+        right = disparity(rectified[1], rectified[0], right_min, count)
+    else:
+        left, right = matcher(*rectified, 1 if flow > 0 else -1, count)
     h, w = left.shape
     xr = np.rint(np.arange(w, dtype=np.float32) - left).astype(np.int32)
     back = right[np.arange(h)[:, None], np.clip(xr, 0, w - 1)]

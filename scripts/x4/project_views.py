@@ -2,16 +2,17 @@
 
 import argparse
 import json
+import os
 import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import perf_counter
 
 import cv2
 import numpy as np
 import pycolmap as pc
-
-from lens_projection import F, ROTS, SIDE, make_maps, recorded_side
+from lens_projection import ROTS, SIDE, F, make_maps, recorded_side
 
 ROOT = Path(sys.argv[2])
 DATA = ROOT / "colmap"
@@ -22,14 +23,18 @@ def project(phase, times):
     cv2.setNumThreads(1)
     channels = ("images", "masks") if phase == "both" else (phase,)
     sensor = recorded_side(ROOT)
+    backend = os.environ.get("SPLAT_X4_PROJECTOR", "auto")
+    if backend not in {"auto", "cpu", "metal"}:
+        raise ValueError("SPLAT_X4_PROJECTOR must be auto, cpu or metal")
     for lens in ["a", "b"]:
+        start = perf_counter()
         maps = make_maps(LENSES["ab".index(lens)]["camera_params"], sensor_side=sensor)
         for channel in channels:
             for view in ROTS:
                 (DATA / channel / f"{lens}_{view}").mkdir(parents=True, exist_ok=True)
 
-        def one(n, lens=lens, maps=maps):
-            name = f"frame_{n:05}.jpg"
+        def load(n, lens=lens):
+            photo = exclusion = None
             if "images" in channels:
                 photo = cv2.imread(str(ROOT / "raw" / lens / f"{n:04}.jpg"))
                 if photo is None:
@@ -43,22 +48,52 @@ def project(phase, times):
                 if exclusion is None:
                     raise FileNotFoundError(f"moving/{lens}/{n:04}.png")
                 exclusion = cv2.resize(exclusion, (800, 800), interpolation=cv2.INTER_NEAREST)
-            for view, (m, small, valid) in maps.items():
+            return photo, exclusion
+
+        def store(n, result, lens=lens):
+            views, masks = result
+            name = f"frame_{n:05}.jpg"
+            for i, view in enumerate(ROTS):
                 folder = f"{lens}_{view}"
                 if "images" in channels:
-                    rgb = cv2.remap(photo, *m, cv2.INTER_LINEAR)
                     path = DATA / "images" / folder / name
-                    if not cv2.imwrite(str(path), rgb, [cv2.IMWRITE_JPEG_QUALITY, 95]):
+                    if not cv2.imwrite(str(path), views[i], [cv2.IMWRITE_JPEG_QUALITY, 95]):
                         raise OSError(f"Cannot write {path}")
                 if "masks" in channels:
-                    person = cv2.remap(exclusion, small, None, cv2.INTER_NEAREST)
-                    mask = 255 * np.uint8(valid & (person == 0))
                     path = DATA / "masks" / folder / (name + ".png")
-                    if not cv2.imwrite(str(path), mask):
+                    if not cv2.imwrite(str(path), masks[i]):
                         raise OSError(f"Cannot write {path}")
+
+        if phase == "both" and (
+            backend == "metal"
+            or (backend == "auto" and sys.platform == "darwin" and len(times) >= 24)
+        ):
+            try:
+                from metal_projection import pipeline, plan
+
+                pipeline(times, load, plan(maps, sensor), store, maps)
+            except (ImportError, RuntimeError, ValueError) as exc:
+                if backend == "metal":
+                    raise
+                print(f"Retrying lens {lens} on CPU after {exc}", flush=True)
+            else:
+                print(f"lens {lens} Metal + CPU {perf_counter() - start:.3f}s", flush=True)
+                continue
+
+        def one(n, maps=maps):
+            photo, exclusion = load(n)
+            views, masks = [], []
+            for m, small, valid in maps.values():
+                if photo is not None:
+                    views.append(cv2.remap(photo, *m, cv2.INTER_LINEAR))
+                if exclusion is not None:
+                    person = cv2.remap(exclusion, small, None, cv2.INTER_NEAREST)
+                    masks.append(255 * np.uint8(valid & (person == 0)))
+            store(n, (views, masks))
 
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(one, times))
+        print(f"lens {lens} CPU {perf_counter() - start:.3f}s", flush=True)
 
 
 def convert(times):
@@ -107,9 +142,7 @@ def convert(times):
                     raise FileNotFoundError(target_name)
                 px = xy[ix].astype(int)
                 ix = ix[mask[px[:, 1], px[:, 0]] > 0]
-            new = pc.Image(
-                name=target_name, keypoints=xy[ix].copy(), camera_id=1, image_id=img_id
-            )
+            new = pc.Image(name=target_name, keypoints=xy[ix].copy(), camera_id=1, image_id=img_id)
             out.add_image_with_trivial_frame(new, rel * pose)
             for j, pid in enumerate(ids[ix]):
                 tracks[int(pid)].append((img_id, j, n))

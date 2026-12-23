@@ -14,9 +14,10 @@
     <div class="wrap bar">
       <a href="./" class="brand"><img src="/mark.svg" width="34" height="34" alt="">Splat Studio</a>
       <span id="connection" role="status">กำลังเชื่อมต่อ</span>
-      <button id="tips">
+      <a id="routes" href="/api/routes/index.html" target="_blank" rel="noopener" hidden>เส้นทาง Colab ↗</a>
+      <button id="tips" aria-label="วิธีถ่ายวิดีโอ">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2m0 3h.01"/></svg>
-        วิธีถ่ายวิดีโอ
+        <span>วิธีถ่ายวิดีโอ</span>
       </button>
     </div>
   </header>
@@ -47,12 +48,11 @@
         </button>
       </div>
     </div>
-    <input id="file" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.insv" hidden>
     <section id="gallery" aria-label="สร้างและเปิดฉาก">
       <button id="choose" aria-label="เลือกวิดีโอเพื่อสร้างฉาก 3D">
         <span class="art" aria-hidden="true"><img src="/camera.webp" alt=""></span>
         <span class="create-title">สร้างฉาก 3D</span>
-        <span class="drop-hint">ลากวิดีโอมาวางที่นี่</span>
+        <span class="drop-hint">ลากวิดีโอจาก input_data มาวางได้เลย</span>
         <span class="primary">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>
           เลือกวิดีโอ
@@ -81,7 +81,7 @@
       </div>
       <div class="angles" role="group" aria-label="เลือกมุมกล้อง"></div>
       <div class="info">
-        <div class="description"><h2></h2><small></small></div>
+        <div class="description"><h2></h2><small></small><p class="run-summary" hidden></p></div>
         <button class="more" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg>
         </button>
@@ -89,11 +89,6 @@
       <p class="detail" hidden></p>
     </article>
   </template>
-
-  <div id="dropzone" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>
-    วางวิดีโอที่นี่
-  </div>
 
   <dialog id="create" aria-labelledby="create-title">
     <div class="dialog-title">
@@ -105,6 +100,7 @@
       <div class="description"><b id="filename"></b><small id="filemeta"></small></div>
       <button id="change">เปลี่ยนไฟล์</button>
     </div>
+    <small>ไม่คัดลอกวิดีโอ โปรดอย่าย้ายไฟล์หรือถอดไดรฟ์ระหว่างประมวลผล</small>
     <fieldset id="quality">
       <legend>คุณภาพ</legend>
       <div id="scene-mode">
@@ -131,14 +127,18 @@
     </details>
     <small id="storage-warning" role="status" hidden></small>
     <p id="feedback" role="status" hidden></p>
-    <progress id="upload-progress" aria-label="ความคืบหน้าการนำเข้า" max="100" hidden></progress>
+    <progress id="job-progress" aria-label="กำลังสร้างงาน" max="100" hidden></progress>
     <button id="submit" class="primary" disabled>เริ่มสร้างฉาก <svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
   </dialog>
 
   <dialog id="manage" aria-labelledby="manage-title">
     <form method="dialog" class="dialog-title"><h2 id="manage-title">รายละเอียดฉาก</h2><button aria-label="ปิด"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
     <b id="scene-name"></b>
-    <dl id="metadata"></dl>
+    <section class="processing" id="job-processing" aria-label="จำนวนภาพและเวลาประมวลผล" hidden></section>
+    <details id="extra-info">
+      <summary>การตั้งค่าและผลตรวจคุณภาพ</summary>
+      <dl id="metadata"></dl>
+    </details>
     <div class="manage-actions">
       <button id="remove"></button>
       <a id="quality-report" download hidden>ดาวน์โหลดรายงาน</a>

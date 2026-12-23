@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>เทียบ Mac และ Colab · Splat Studio</title>
+<style>
+:root{color-scheme:light;--ink:#222521;--muted:#63675d;--orange:#ac3d13;--green:#13655d;--line:#e1e1d9;--bg:#f6f5f1;--tint:#ebf3ef;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Sukhumvit Set",Thonburi,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,figure,dd,dl{margin:0}
+body{font-variant-numeric:tabular-nums}
+a{color:var(--orange);font-weight:600;text-decoration:none}
+a:hover{text-decoration:underline}
+header{background:white;border-bottom:1px solid var(--line)}
+.wrap{width:min(1130px,92%);margin-inline:auto}
+header .wrap,nav,.row,.switch,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header .wrap{min-height:66px;padding-block:12px}
+header strong{font-size:21px;letter-spacing:-.65px}
+.logo{width:28px;height:28px;transform:rotate(-18deg)}
+nav{margin-left:auto;gap:20px}
+nav a{color:#484e45;font-size:14px}
+main{padding:37px 0 52px}
+.row{justify-content:space-between}
+h1{font-size:clamp(29px,4vw,43px);letter-spacing:-.9px;line-height:1.27}
+h2{font-size:23px;line-height:1.35;letter-spacing:-.4px}
+h3{font-size:18px;line-height:1.4}
+p,small,dt{color:var(--muted)}
+p{font-size:14px;max-width:86ch;line-height:1.65}
+small,dt{font-size:13px}
+small{display:block}
+.intro{margin:10px 0 16px;font-size:15px}
+section{margin-top:34px;scroll-margin:16px}
+section>p,.row+p,.panel p,details p{margin-top:9px}
+.grid,.panes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:15px}
+.panel,details{min-width:0;padding:22px;border-radius:17px;background:white;border:1px solid var(--line)}
+.panel+.panel.single,.single,.panel+details,details+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600}
+summary::marker{color:var(--orange)}
+.tag,.status{padding:4px 10px;border-radius:8px;background:var(--tint);color:var(--green);font-size:13px;font-weight:600}
+.warn{background:#fbecd9;color:#8e4216}
+button,select{font:inherit;font-size:14px;border-radius:9px;min-height:40px;border:1px solid var(--line);background:#fff;color:#45473f;padding:6px 13px;cursor:pointer}
+button:hover,select:hover{border-color:#8d8b80}
+.switch{padding:3px;background:#eae9e3;border-radius:11px;gap:0;max-width:100%}
+.switch button{border:none;background:transparent;min-height:34px;padding:5px 12px;border-radius:8px}
+.switch [aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #34332f20;color:var(--orange);font-weight:650}
+:focus-visible{outline:3px solid #cc5424;outline-offset:3px}
+.big{font-size:35px;font-weight:650;line-height:1.2;letter-spacing:-1px;color:var(--green)}
+sub{font-size:13px;bottom:auto;vertical-align:baseline}
+.runtimes{display:grid;grid-template-columns:auto 1fr auto;gap:10px 14px;align-items:center;margin-top:20px;font-size:14px}
+.rail{height:13px;background:#f2f1ed;overflow:hidden;border-radius:5px}
+.rail i{display:block;background:#867b65;height:100%;border-radius:5px}
+.rail .gpu{background:var(--green)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:17px 0}
+.kpis dd{font-weight:650;font-size:clamp(16px,2vw,21px)}
+.scroll{overflow-x:auto}.mobile-tip{display:none}@media(max-width:900px){.mobile-tip{display:block;color:var(--muted);font-size:12px}}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:right;white-space:nowrap}
+td,th{border-bottom:1px solid #eae9e2;padding:11px 10px}
+th{font-size:13px;color:var(--muted);font-weight:550}
+tr:last-child>td{border-bottom:0}
+td:first-child,th:first-child{text-align:left;padding-left:0}
+td:last-child,th:last-child{padding-right:0}
+.panel table{margin-top:13px}
+.panel .compact td,.compact th{padding-block:8px}
+tr.active td{color:var(--green);font-weight:650}
+.note{font-size:13px;margin-top:12px}
+.controls{margin:12px 0 16px}
+.stage{position:relative;width:100%;aspect-ratio:1;background:#151d1b;overflow:hidden;border-radius:12px;--split:50%;isolation:isolate}
+.stage img,.stage input{position:absolute;inset:0;width:100%;height:100%;margin:0;display:block;object-fit:contain}
+.stage img{transform-origin:0 0;transform:var(--view,none)}
+.stage .left-crop{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.stage input{cursor:ew-resize;opacity:0;z-index:3}
+.stage:focus-within{outline:3px solid var(--orange);outline-offset:4px}
+.stage i{position:absolute;left:var(--split);top:0;width:2px;bottom:0;box-shadow:0 0 4px #0005;transform:translateX(-50%);background:white}
+.stage i:after{content:"↔";background:white;width:34px;height:34px;border-radius:50%;position:absolute;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;font-size:19px;box-shadow:0 2px 9px #0004}
+.cap{position:absolute;top:13px;left:13px;background:#18231cd8;color:#fff;padding:6px 10px;border-radius:7px;font-size:13px;font-weight:600}
+.cap.right{left:auto;right:13px}
+.preview{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.8fr);align-items:start;gap:24px}
+.reference{display:block;position:relative;width:min(100%,260px);aspect-ratio:1;border:0;padding:0;margin-top:12px;border-radius:9px;overflow:hidden;cursor:zoom-in;background:#17211c}
+.reference img{display:block;pointer-events:none;width:100%;height:100%}
+.reference.active{touch-action:none;cursor:crosshair}
+.reference i{display:none;position:absolute;pointer-events:none;box-shadow:0 0 0 500px #15241e7a,inset 0 0 0 2px white}
+.reference.active i{display:block}
+.preview .zoom-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.preview .zoom-bar .keys{margin:0}
+.preview .keys{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.preview .keys button[aria-pressed=true]{color:white;background:var(--green);border-color:var(--green)}
+.preview aside h3{margin-top:4px}
+#examples[hidden],[hidden]{display:none!important}
+.fill{display:flex;align-items:center;gap:10px;justify-content:flex-end}
+.fill i{width:78px;height:8px;border-radius:10px;background:#ebece8;overflow:hidden}
+.fill b{height:100%;background:var(--green);display:block;border-radius:10px}
+.section-list tbody tr:hover{background:#fbfaf6}
+.section-list .weak{color:var(--orange)}
+#activity .scroll{margin-top:16px;padding-bottom:6px}
+#lanes{min-width:650px;display:grid;gap:6px;grid-template-columns:92px 1fr;font-size:13px;align-items:center}
+#lanes .track{height:28px;position:relative;border-radius:5px;background:repeating-linear-gradient(90deg,#f4f4ef 0,#f4f4ef calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%)}
+#lanes button{display:block;position:absolute;top:1px;height:26px;min-height:0;min-width:2px;padding:0;border:0;border-radius:3px;background:#c85625;box-shadow:inset 1px 0 white}
+#lanes .trained{background:#167263}
+#lanes button:is(:hover,:focus-visible){background:var(--ink);outline:2px solid var(--ink);z-index:1}
+#lanes .axis{display:flex;justify-content:space-between;grid-column:2;font-variant-numeric:tabular-nums;color:var(--muted)}
+#job-info{display:block;margin-top:10px;font-size:14px}
+.detail-link{display:block;border-top:1px solid var(--line);padding-top:13px;font-size:14px;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:15px 0}
+.stats strong{font-size:19px}
+.links{display:flex;gap:12px 18px;flex-wrap:wrap;margin-top:13px;font-size:14px}
+footer{font-size:13px;color:var(--muted);padding-top:28px}
+@media(max-width:810px){.grid,.panes,.preview{grid-template-columns:1fr}.preview .reference{width:min(100%,235px)}.panel,details{padding:17px}nav{width:100%;gap:15px;margin-top:3px}.intro{font-size:14px}.grid{gap:11px}.top{align-items:start;gap:12px}.fill i{display:none}}
+@media(max-width:490px){main{padding-top:26px}.wrap{width:92%}.panel,details{padding:14px;border-radius:13px}section{margin-top:28px}h2{font-size:21px}.big{font-size:30px}.runtimes{gap:9px;font-size:13px}.switch button{font-size:13px;padding:5px 10px}td,th{padding-inline:7px}td{font-size:13px}.kpis{gap:5px}.kpis dt,.compact th{font-size:12px}.scroll{padding-bottom:5px}#view-picker{width:100%;max-width:100%}.cap{font-size:12px;top:9px;left:8px}.cap.right{right:8px}}
+@media print{body{background:white}nav,.switch,button,select{display:none}.panel,table{break-inside:avoid}.scroll{overflow:visible}.fill i{display:none}.wrap{width:100%}.section-list td,.section-list th{font-size:10px}section{break-before:auto}}
+@media(max-width:490px){
+  .prep-table :is(td,th){padding-inline:4px}
+  .prep-table :is(td,th):first-child{white-space:normal;padding-left:0}
+  .prep-table :is(td,th):last-child{padding-right:0}
+  .prep-table th{white-space:normal}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="15" cy="9" rx="14" ry="6" fill="#cc531d"/><ellipse cx="14" cy="17" rx="12" ry="5.5" fill="#cf7643"/><ellipse cx="14" cy="24" rx="9" ry="4.5" fill="#e3a77f"/></svg>
+<strong>Splat Studio</strong>
+<nav aria-label="ส่วนในรายงาน"><a href="index.html" id="back" hidden>← เส้นทาง</a><a href="#compare">เทียบเครื่อง</a><a href="#examples" id="example-nav" hidden>ภาพทดสอบ</a><a href="#sections">รายช่วง</a><a href="#gpu">การเร่ง GPU</a></nav>
+</div></header>
+<main class="wrap">
+<noscript>เปิดใช้ JavaScript เพื่อแสดงข้อมูลที่ฝังไว้ในรายงานนี้</noscript>
+<div class="row top"><h1>Mac M3 Pro กับ Colab A100</h1><span id="status" class="status"></span></div>
+<p class="intro">ความเร็วในการฝึก 3D Gaussian Splatting และคุณภาพมุมมองที่กันไว้ทดสอบ จากกล้อง Insta360 X4 สองคลิป</p>
+<section id="compare">
+  <div class="row"><h2>เทียบความเร็วและคุณภาพ</h2><div class="switch" id="steps" role="group" aria-label="ช่วงวิดีโอและจำนวนรอบฝึก"></div></div>
+  <p id="scope"></p>
+  <div class="grid" id="paired" aria-live="polite"></div>
+  <details class="single"><summary>วิธีอ่านตัวเลขและข้อจำกัด</summary>
+  <p>ฝึกด้วยภาพ 960 × 960 พิกเซลจากชุดกล้องเดียวกัน ใช้ภาพทดสอบและหน้ากากเดียวกัน 80 มุมต่อช่วง ทุกทิศของเวลาทดสอบถูกกันออกจากการฝึกสี การสร้างจุดไกล และ Stereo Depth แต่ภาพเหล่านี้ร่วมในการประมาณตำแหน่งกล้องด้วย SfM จึงวัดการสร้างภาพจากมุมที่กันไว้ ไม่ได้วัดระยะจริงเป็นเมตร</p>
+  <p>PSNR และ SSIM ยิ่งสูงยิ่งดี ตารางหลักให้ทุกภาพมีน้ำหนักเท่ากัน ส่วนการรวมทุกพิกเซลคำนวณ PSNR จากค่าความคลาดเคลื่อนกำลังสองรวม และถ่วงน้ำหนัก SSIM รายภาพด้วยจำนวนพิกเซลที่ใช้วัด ค่าที่ต่างกันเพียงเล็กน้อยอาจเปลี่ยนลำดับเมื่อใช้วิธีเฉลี่ยอีกแบบ</p>
+  <p>เวลาเปรียบเทียบคือช่วงที่ปรับค่าของโมเดล รวมการเขียนจุดบันทึกระหว่างฝึกถ้ามี เวลาโอนข้อมูล ทำ SfM ตรวจผล และสร้างหน้าเว็บแสดงแยกในผลทั้งคลิป MLX กับ CUDA ใช้ตัวปรับค่าและกฎเพิ่มจำนวน Gaussian ต่างกัน A100 ทำงานอื่นพร้อมกันในรอบ 16,000 ครั้ง จึงควรใช้สัดส่วนความเร็วนี้กับงานที่วัดเท่านั้น</p>
+  </details>
+</section>
+<section id="examples" hidden>
+  <div class="row"><h2>เลื่อนเทียบมุมกล้องเดียวกัน</h2><select id="view-picker" aria-label="ภาพทดสอบ"></select></div>
+  <p>เลือกภาพฝั่งซ้ายแล้วลากเส้นแบ่งเพื่อดูรายละเอียด รุ่น Mac และ A100 ฝึก 16,000 รอบ ภาพอ้างอิงปิดส่วนที่ไม่นำมาวัดไว้ด้วยสีดำ</p>
+  <div class="panel preview single">
+    <figure>
+      <div class="stage" id="stage">
+        <img id="right" alt="ภาพเรนเดอร์จาก A100"><div class="left-crop"><img id="left" alt="ภาพเปรียบเทียบ"></div><i aria-hidden="true"></i>
+        <span class="cap" id="left-cap"></span><span class="cap right">A100</span>
+        <input type="range" id="divider" min="0" max="100" value="50" aria-label="เปอร์เซ็นต์ภาพด้านซ้าย">
+      </div>
+      <div class="zoom-bar"><div id="zoom" class="keys" role="group" aria-label="กำลังขยายภาพทั้งสองฝั่ง"></div><small id="zoom-hint">แตะภาพอ้างอิงเพื่อขยายจุดที่สนใจ</small></div>
+      <figcaption class="note" id="caption"></figcaption>
+    </figure>
+    <aside>
+      <h3>ภาพฝั่งซ้าย</h3><div id="images" class="keys" role="group" aria-label="เลือกรูปฝั่งซ้าย"></div>
+      <div class="scroll" id="view-metrics"></div>
+      <p class="note" id="view-note"></p>
+      <button type="button" class="reference" id="reference" aria-label="เลือกจุดขยายบนภาพอ้างอิง ลากหรือใช้ปุ่มลูกศรเพื่อเลื่อน กด Escape เพื่อดูทั้งภาพ">
+        <img id="target" draggable="false" alt="ภาพอ้างอิงปิดส่วนที่ไม่ได้วัด"><i id="crop" aria-hidden="true"></i>
+      </button>
+      <small>ภาพอ้างอิงที่ใช้วัดคะแนน</small>
+    </aside>
+  </div>
+</section>
+<section id="sections">
+  <div class="row"><h2>ผลทั้งเส้นทางบน A100</h2><div id="clips" class="switch" role="group" aria-label="คลิป"></div></div>
+  <div id="route"></div>
+  <details id="activity" class="single" hidden>
+    <summary>ดูเวลาที่เตรียมข้อมูลและฝึกซ้อนกันทั้งสองคลิป</summary>
+    <p id="overlap"></p>
+    <div class="scroll"><div id="lanes"></div></div>
+    <output id="job-info">เลือกแถบเพื่อดูเวลาและจำนวนภาพของช่วงนั้น</output>
+    <p class="note">เริ่มนับเมื่อเริ่มเตรียมช่วงแรก สีส้มคือการเตรียมข้อมูล สีเขียวคือโปรเซสฝึกซึ่งรวมโหลดภาพ ประเมินผล และเรนเดอร์ ตารางเวลานี้ไม่รวมการโอนวิดีโอเข้าเครื่องหรือการประกอบไฟล์ส่งออก</p>
+  </details>
+  <details id="step-details" class="single">
+    <summary>ดูเวลาแต่ละขั้น อุปกรณ์ และจำนวนภาพของแต่ละช่วง</summary>
+    <div class="row controls"><label>ช่วงที่ต้องการดู <select id="step-picker"></select></label></div>
+    <div id="step-data"></div>
+  </details>
+  <div class="row controls"><h3>ตรวจแต่ละช่วง</h3>
+  <label>เรียงตาม <select id="sort"><option value="time">เวลาในวิดีโอ</option><option value="ssim">SSIM ต่ำก่อน</option><option value="psnr">PSNR ต่ำก่อน</option><option value="train">ใช้เวลาฝึกนานก่อน</option><option value="weak">มุมที่คะแนนต่ำ</option></select></label></div>
+  <div class="panel scroll section-list" id="rows"></div>
+  <p class="note">มุมที่คะแนนต่ำ หมายถึงมุมที่ PSNR ต่ำกว่าภาพสีเดียวซึ่งใช้ค่าเฉลี่ยของพิกเซลอ้างอิงในบริเวณที่วัด เป็นสัญญาณให้ตรวจภาพเพิ่มเติม ทุกมุมที่เจอยังคงรวมในคะแนน</p>
+  <div id="archive"></div>
+</section>
+<section id="gpu"><h2>ส่วนที่ GPU ช่วยเตรียมข้อมูล</h2>
+  <p>ทดสอบซ้ำด้วยข้อมูลชุดเดียวกันบน A100 แยกออกจากเวลาฝึก โมเดลที่ส่งออกก่อนการทดลองบางส่วนใช้วิธีเดิมอยู่</p>
+  <div id="accelerators"></div>
+</section>
+<footer>รายงานนี้เปิดแบบออฟไลน์ได้ ข้อมูลการวัดทั้งหมดอยู่ในไฟล์</footer>
+</main>
+<script type="application/json" id="data">__MEASUREMENTS__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data=JSON.parse($("data").textContent);
+$("data").textContent="";
+const esc = x => String(x).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = (x,k=0) => Number.isFinite(x) ? x.toLocaleString("en-US",{maximumFractionDigits:k, minimumFractionDigits:k}) : "—";
+const signed=(x,k=2)=>(x>0?"+":"")+num(x,k);
+function clock(sec){
+  if (!Number.isFinite(sec)) return "—";
+  const s=Math.round(sec),h=Math.floor(s/3600),m=Math.floor(s/60)%60;
+  return (h?h+":":"")+String(m).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+}
+const secTitle=t=>`<span title="${num(t,3)} วินาที">${clock(t)}</span>`;
+const metric=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`;
+const table=(labels,rows,cls="")=>`<table class="${cls}"><thead><tr>${labels.map(x=>`<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+const link=(k,label)=>data.links[k]?`<a href="${esc(data.links[k])}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`:"";
+const bar=(label,t,ratio,cls)=>`<span>${label}</span><div class="rail"><i class="${cls}" style="width:${Math.min(100,100*ratio)}%"></i></div><strong>${secTitle(t)}</strong>`;
+function controls(id,items,active,fn){
+ const wrap=$(id);
+ wrap.replaceChildren();
+ for(const [key,label] of items){
+    const b=document.createElement("button");
+    b.type="button";
+    b.textContent=label;
+    b.setAttribute("aria-pressed",String(active===key));
+    b.addEventListener("click",()=>{
+        for(const el of wrap.children) el.setAttribute("aria-pressed",String(el===b));
+        fn(key);
+    });
+    wrap.append(b);
+ }
+}
+if (data.library) $("back").hidden=false;
+const n=data.routes.reduce((s,r)=>s+new Set(r.sections.map(t=>t.index)).size,0);
+const total=data.routes.reduce((s,r)=>s+r.source.count,0);
+$("status").textContent=(data.partial?"ระหว่างประมวลผล · ":"ตรวจครบ · ")+n+" / "+total+" ช่วง";
+$("status").classList.toggle("warn",data.partial);
+function showPaired(option){
+  const midpoint=option==="midpoint";
+  const budget=midpoint?16000:option;
+  const rows=data.paired.filter(r=>r.steps===budget&&Boolean(r.section)===midpoint);
+  $("scope").textContent=budget===16000?"เพิ่มจุดเริ่มต้นสำหรับฉากไกล เวลาที่แสดงรวมช่วงบันทึกความคืบหน้าระหว่างฝึก":"รอบทดลองใช้จุดเริ่มต้นจาก SfM และ Stereo Depth ยังไม่ได้เพิ่มจุดสำหรับฉากไกล";
+  $("paired").innerHTML=rows.map(r=>{
+    const t=r.optimization_seconds, q=r.quality, d=r.cuda_minus_mlx;
+    const evidence=budget===16000?data.examples.filter(v=>v.clip===r.clip&&Boolean(v.section)===midpoint):[];
+    const examples=evidence.length ? '<div class="links">'+(midpoint?
+      ["min","max"].map(end=>{
+        const v=evidence.find(item=>item.psnr_endpoint===end);
+        if(!v) return "";
+        const delta=signed(v.cuda.psnr-v.mlx.psnr,2);
+        return `<a href="#view-${esc(r.clip)}-${end}">Δ PSNR ${end==="min"?"ต่ำสุด":"สูงสุด"} ${delta} dB ↗</a>`;
+      }).join(""):`<a href="#view-${esc(r.clip)}-start">เทียบภาพช่วงต้นคลิป ↗</a>`)+"</div>":"";
+    const captures=r.by_capture||[];
+    const instants=captures.length?`<details><summary>แยกผลตามเวลาในวิดีโอ</summary>
+      <p>ค่าเฉลี่ยทุกทิศที่วัดในเวลาเดียวกัน ค่าบวกคือ A100 สูงกว่า Mac ทั้งสองคะแนนสูงขึ้นพร้อมกันใน ${num(captures.filter(v=>v.psnr_delta_db>0&&v.ssim_delta>0).length)} จาก ${num(captures.length)} จังหวะ</p>
+      <div class="scroll">${table(["วินาที","มุม","Δ PSNR · dB","Δ SSIM"],captures.map(v=>[num(v.time,2),num(v.views),signed(v.psnr_delta_db,3),signed(v.ssim_delta,4)]),"compact")}</div></details>`:"";
+    const stats=[["Mac · MLX","mlx"],["A100 · CUDA","cuda"]].map(([label,k])=>[label,num(q[k].final_psnr,2),num(q[k].final_ssim,4),num(r.gaussians[k])]);
+    const pooled=r.pooled ? `<details><summary>รวมพิกเซลทั้งชุด</summary><p>${num(r.pixels)} พิกเซลที่ใช้วัด</p><div class="scroll">${table(["เครื่อง","PSNR · dB","SSIM ถ่วงน้ำหนัก"],["mlx","cuda"].map(k=>[k==="mlx"?"Mac":"A100",num(r.pooled[k].pooled_psnr_db,3),num(r.pooled[k].pixel_weighted_ssim,5)]),"compact")}</div></details>`:"";
+    return `<article class="panel">
+      <div class="row"><div><h3>คลิป ${esc(r.clip)} · ช่วง ${num(1+(r.section||0))}</h3><small>${num(r.captures)} จังหวะ รวมช่วงซ้อน</small></div>
+      <div class="big">${num(r.speedup,2)}× <sub>เร็วขึ้น</sub></div></div>
+      <div class="runtimes">${bar("M3 Pro",t.mlx,t.mlx/Math.max(t.mlx,t.cuda),"")}${bar("A100",t.cuda,t.cuda/Math.max(t.mlx,t.cuda),"gpu")}</div>
+      <dl class="kpis">${metric("ภาพฝึก",num(r.train_views))}${metric("กันไว้",num(r.withheld))}${metric("วัดจริง",num(r.matched_views))}</dl>
+      <div class="scroll">${table(["เครื่อง","PSNR · dB","SSIM","Gaussian"],stats,"compact")}</div>
+      <p>ผลต่างของ A100 เทียบกับ Mac อยู่ที่ <b>${signed(d.psnr_delta_db.mean,3)} dB</b> และ <b>${signed(d.ssim_delta.mean,5)} SSIM</b></p>
+      <p class="note">A100 ได้ PSNR สูงกว่าใน ${num(d.psnr_delta_db.positive_views)} มุม และ SSIM สูงกว่าใน ${num(d.ssim_delta.positive_views)} มุม จาก ${num(r.matched_views)} มุมที่มาจาก ${num(r.held_times)} เวลาถ่าย</p>
+      ${examples}${instants}${pooled}</article>`;
+  }).join("");
+}
+const budgets=Array.from(new Set(data.paired.map(v=>v.steps))).sort((a,b)=>b-a);
+const choices=budgets.map(b=>[b,"ต้นคลิป · "+num(b)+" รอบ"]);
+if(data.paired.some(v=>v.section)) choices.splice(1,0,["midpoint","กลางคลิป · 16,000 รอบ"]);
+controls("steps",choices,budgets[0],showPaired);
+showPaired(budgets[0]);
+if(data.examples.length){
+  $("examples").hidden=$("example-nav").hidden=false;
+  const labels={mlx:"Mac M3 Pro",reference:"ภาพอ้างอิง",archive:"รุ่นเดิม 043",cuda:"A100"};
+  let current="mlx";
+  const ref=$("reference");
+  let zoom=1,cx=.5,cy=.5;
+  function focusAt(x,y){
+    const half=.5/zoom;
+    const clamp=v=>Math.max(half, Math.min(v,1-half));
+    cx=clamp(x);
+    cy=clamp(y);
+    const left=100*(cx-half),top=100*(cy-half);
+    $("stage").style.setProperty("--view",`translate(${-left*zoom}%,${-top*zoom}%) scale(${zoom})`);
+    Object.assign($("crop").style,{left:left+"%",top:top+"%",width:100/zoom+"%",height:100/zoom+"%"});
+  }
+  function setZoom(z){
+    zoom=z;
+    ref.classList.toggle("active",z>1);
+    $("zoom-hint").textContent=z>1?"ลากกรอบในภาพอ้างอิงเพื่อเลื่อนทั้งสองฝั่ง":"แตะภาพอ้างอิงเพื่อขยายจุดที่สนใจ";
+    focusAt(cx,cy);
+  }
+  controls("zoom",[[1,"1×"],[2,"2×"],[3,"3×"]],1,setZoom);
+  function point(e){
+    const rect=ref.getBoundingClientRect();
+    focusAt((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height);
+  }
+  ref.addEventListener("click",e=>{
+    if(zoom===1) $("zoom").children[1].click();
+    if(e.detail) point(e);
+  });
+  ref.addEventListener("pointerdown",e=>{
+    if(zoom===1 || !e.isPrimary) return;
+    ref.setPointerCapture(e.pointerId);
+    point(e);
+  });
+  ref.addEventListener("pointermove",e=>{if(ref.hasPointerCapture(e.pointerId)) point(e)});
+  ref.addEventListener("keydown",e=>{
+    if(e.key==="Escape") return $("zoom").children[0].click();
+    const delta={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if(!delta) return;
+    e.preventDefault();
+    if(zoom===1) $("zoom").children[1].click();
+    focusAt(cx+delta[0]/(6*zoom),cy+delta[1]/(6*zoom));
+  });
+  function example(index){
+    $("zoom").children[0].click();
+    const view=data.examples[index];
+    const setImage = (id,k) => {
+        const v=view[k].image;
+        if (!v.startsWith("data:image/png;base64,")) throw new Error("Unexpected image");
+        $(id).src=v;
+    };
+    setImage("right","cuda");
+    setImage("target","reference");
+    const change = key=>{
+      current=key;
+      setImage("left",key);
+      $("left-cap").textContent=labels[key];
+      $("left").alt=labels[key];
+    };
+    if(!view[current]) current="mlx";
+    controls("images",["mlx","reference","archive"].filter(k=>view[k]).map(k=>[k,labels[k]]),current,change);
+    change(current);
+    $("caption").textContent="คลิป "+view.clip+" · "+num(view.time,2)+" วินาที · กล้อง "+view.view+" · วัด "+num(view.fraction*100,1)+"% ของภาพ";
+    $("view-metrics").innerHTML=table(["ภาพ","PSNR · dB","SSIM"],["mlx","cuda","archive"].filter(k=>view[k]).map(k=>[labels[k],num(view[k].psnr,2),num(view[k].ssim,4)]));
+    const info=view.archive_info;
+    const rank=view.ssim_rank?"มุมกลางคลิปนี้ได้อันดับ "+num(view.ssim_rank)+" จาก 80 มุม เมื่อเรียง SSIM ของ A100 จากต่ำไปสูง":"คะแนนนี้เป็นของมุมที่เลือกเพียงภาพเดียว";
+    const edge=view.psnr_endpoint?("ผลต่าง PSNR ของ A100 ลบ Mac "+(view.psnr_endpoint==="max"?"สูงสุด":"ต่ำสุด")+"ในช่วงนี้ "+signed(view.cuda.psnr-view.mlx.psnr,2)+" dB · "):"";
+    $("view-note").textContent=edge+rank+(info?" · รุ่นเดิมฝึกบน "+info.device+" ที่ "+num(info.steps)+" รอบ แล้ววัดซ้ำที่ 960 px":"");
+  }
+  const picker=$("view-picker");
+  data.examples.forEach((v,i)=>{
+    const edge={min:" · Δ ต่ำสุด",max:" · Δ สูงสุด"}[v.psnr_endpoint]||"";
+    picker.add(new Option(v.clip+(v.section?" · กลาง":" · ต้น")+" · "+clock(v.time)+" · "+v.view+edge,i));
+  });
+  picker.addEventListener("change",()=>example(Number(picker.value)));
+  $("divider").addEventListener("input",e=>$("stage").style.setProperty("--split",e.target.value+"%"));
+  function fromLink(hash){
+    const match=/^#view-(\d{3})-(min|max|start)$/.exec(hash);
+    if(!match) return false;
+    const index=data.examples.findIndex(v=>v.clip===match[1]&&(match[2]==="start"?!v.section:v.psnr_endpoint===match[2]));
+    if(index<0) return false;
+    picker.value=String(index);
+    current="mlx";
+    $("divider").value=50;
+    $("divider").dispatchEvent(new Event("input"));
+    example(index);
+    requestAnimationFrame(()=>$("examples").scrollIntoView());
+    return true;
+  }
+  window.addEventListener("hashchange",()=>fromLink(location.hash));
+  $("paired").addEventListener("click",event=>{
+    const hash=event.target.closest("a")?.hash;
+    if(hash && hash===location.hash) fromLink(hash);
+  });
+  if(!fromLink(location.hash)) example(0);
+}
+let selected=data.routes[0];
+function showSteps(){
+  const v=selected.sections[Number($("step-picker").value)];
+  if (!v) return;
+  const counts=v.counts;
+  const stages=times=>table(["ขั้นตอน","อุปกรณ์","วินาที"],Object.entries(times).map(([key,value])=>
+    [esc(data.stageLabels[key]||key),esc(v.device?.[key]||"—"),num(value,3)]),"compact");
+  const sfm=Object.keys(v.sfm_seconds||{}).length ?
+    `<h3>รายละเอียดในขั้น SfM</h3><p class="note">เวลานี้รวมอยู่ในขั้นหาตำแหน่งกล้องแล้ว</p>${stages(v.sfm_seconds)}`:"";
+  const name=selected.clip+"-"+v.id;
+  const nav=(old,label)=>{
+    const dir=old?"detail/":"";
+    if(data.library && /^\d{3}-\d{3,6}(?:[-_][a-zA-Z0-9]+)*$/.test(name))
+      return `<a href="${selected.clip}/sections/${v.id}/${dir}viewer.html">${label} ↗</a>`;
+    return link((old?"detail-":"")+name,label+" ใน Drive");
+  };
+  $("step-data").innerHTML=`<div class="grid">
+    <div class="scroll">${stages(v.stage_seconds)}</div>
+    <div class="scroll"><h3>ภาพที่ใช้ฝึกและวัดผล</h3>
+      ${table(["รายการ","จำนวน"],[["จังหวะที่หาตำแหน่งได้",num(counts.registeredCaptures)],
+        ["ภาพที่ฉายทั้งหมด",num(counts.totalViews)],["ภาพฝึก",num(counts.trainViews)],
+        ["ภาพที่กันไว้",num(counts.withheldViews)],["ภาพที่วัดผล",num(counts.scoredViews)],
+        ["รอบฝึก",num(v.steps)],["จำนวน Gaussian",num(v.gaussians)]],"compact")}
+      <div class="links">${nav(false,"ดูโมเดล A100")}${v.archive?nav(true,"ดูรุ่นละเอียดเดิม"):""}</div>
+      <p class="note">แสดงอุปกรณ์เมื่อมีข้อมูลบันทึกไว้ ขั้นที่ทำพร้อมกันอาจมีเวลาทับซ้อนกัน</p>${sfm}</div>
+    </div>`;
+}
+$("step-picker").addEventListener("change",showSteps);
+function showRows(){
+  const items=selected.sections.map((v,i)=>({...v,n:i+1}));
+  const sorts={time:v=>v.preview_range[0],train:v=>-v.stage_seconds.train,ssim:v=>v.metrics.final_ssim,psnr:v=>v.metrics.final_psnr,weak:v=>-v.below_mean_color};
+  const by=sorts[$("sort").value];
+  const old=items.some(v=>v.archive);
+  items.sort((a,b)=>by(a)-by(b));
+  const labels=["ช่วง · ต้นคลิป","ภาพฝึก","วัดผล","เตรียม","ฝึก","SfM · px","PSNR · dB","SSIM",...(old?["เดิม · SSIM"]:[]),"มุมต่ำ"];
+  const rows=items.map(v=>{
+    const label=String(v.n).padStart(2,"0")+" · "+clock(v.preview_range[0]);
+    const route=/^\d{3}$/.test(selected.clip)&&/^\d+(?:-[0-9]+)?$/.test(v.id);
+    const entry=data.library && route ? `<a href="${selected.clip}/sections/${v.id}/viewer.html">${label} ↗</a>` : link(selected.clip+"-"+v.id,label)||label;
+    const ssim=`<span class="fill"><i><b style="width:${Math.max(0,Math.min(100,100*v.metrics.final_ssim))}%"></b></i>${num(v.metrics.final_ssim,4)}</span>`;
+    const score=num(v.archive?.metrics?.final_ssim,4);
+    const archived=old?[data.library && route && v.archive ?
+      `<a href="${selected.clip}/sections/${v.id}/detail/viewer.html">${score} ↗</a>` : link("detail-"+selected.clip+"-"+v.id,score)||score]:[];
+    return [entry,num(v.counts.trainViews),num(v.counts.scoredViews),secTitle(v.prepare_seconds),secTitle(v.stage_seconds.train),
+    num(v.reprojection_error_px,3),num(v.metrics.final_psnr,2),ssim,...archived,
+    v.below_mean_color?`<b class="weak">${num(v.below_mean_color)}</b>`:"0"];
+  });
+  $("rows").innerHTML=table(labels,rows);
+}
+function deviceTotals(route){
+  const sections=route.sections, lens=sections.flatMap(v=>Object.values(v.projector||{}));
+  const stereo=sections.map(v=>v.cuda_stereo_pairs).filter(Number.isFinite);
+  const summary=Object.entries(route.summary.stage_seconds).sort((a,b)=>b[1]-a[1]).map(([key,t])=>{
+    const counts=new Map();
+    for(const v of sections){
+      const device=v.device[key];
+      if(device) counts.set(device,(counts.get(device)||0)+1);
+    }
+    const usage=[...counts].map(([device,n])=>esc(device)+" · "+num(n)).join(" / ");
+    return [esc(data.stageLabels[key]||key),usage||"—",clock(t),num(t,2)];
+  });
+  const extra=lens.length?"ฉายภาพด้วย CUDA "+num(lens.filter(k=>k==="cuda_triton").length)+" งาน และ OpenCV บน CPU "+num(lens.filter(k=>k==="opencv_cpu").length)+" งาน โดยเลือกแยกแต่ละเลนส์":"";
+  const pairs=stereo.length?"Stereo Depth ส่งภาพ "+num(stereo.reduce((a,b)=>a+b,0))+" คู่ให้ CUDA ประมวลผล":"";
+  const samples=sections.flatMap((v,i)=>Object.entries(v.projection_sample_seconds||{}).map(([eye,t])=>({
+    section:i+1,eye,cpu:t.cpu,cuda:t.cuda,gpu:v.projector[eye]==="cuda_triton"
+  })));
+  const close=samples.filter(s=>!s.gpu&&s.cuda<s.cpu).length;
+  const projection=samples.length?`<details id="projection-samples"><summary>ผลจับเวลาทดสอบการฉายภาพ · ${num(samples.length)} งาน</summary>
+    <p>แต่ละเลนส์ใช้ 4 จังหวะแรก ทดสอบ CPU และ CUDA สลับกันอย่างละสองครั้ง วัดเฉลี่ยทั้งการอ่าน ฉายภาพ บีบอัด และบันทึกไฟล์ เลือก CUDA เมื่อผลตรงกันและใช้เวลาลดลงอย่างน้อย 5%</p>
+    <p>CPU ใช้เวลาน้อยกว่าหรือเท่ากัน ${num(samples.filter(s=>s.cpu<=s.cuda).length)} งาน ส่วน CUDA ลดเวลาได้ต่ำกว่าเกณฑ์ ${num(close)} งาน</p>
+    <div class="scroll">${table(["ช่วง · เลนส์","CPU · วิ","CUDA · วิ","เวลาที่ลด","เลือกใช้"],samples.map(s=>[
+      num(s.section)+" · "+esc(s.eye.toUpperCase()),num(s.cpu,4),num(s.cuda,4),signed(100*(1-s.cuda/s.cpu),1)+"%",s.gpu?"CUDA":"CPU"
+    ]),"compact")}</div></details>`:"";
+  return `<details class="single" id="devices"><summary>เวลาและอุปกรณ์ที่ใช้จริง · เรียงจากขั้นตอนที่ใช้เวลามากที่สุด</summary>
+    <p>ตัวเลขข้างชื่ออุปกรณ์คือจำนวนช่วงที่บันทึกการใช้งานนั้น ขีดว่างหมายถึงไม่มีรายละเอียดอุปกรณ์ งานที่ทำพร้อมกันนับเวลาแยกตามขั้นตอน</p>
+    <div class="scroll">${table(["ขั้นตอน","อุปกรณ์ · ช่วง","เวลาสะสม","วินาที"],summary,"compact")}</div>
+    ${extra||pairs?`<p>${[extra,pairs].filter(Boolean).join(" · ")}</p>`:""}
+    ${projection}
+    </details>`;
+}
+function showRoute(key){
+  const r=data.routes.find(v=>v.clip===key);
+  selected=r;
+  $("step-picker").replaceChildren(...r.sections.map((v,i)=>
+    new Option(String(i+1).padStart(2,"0")+" · "+clock(v.preview_range[0])+" – "+clock(v.preview_range[1]),i)));
+  showSteps();
+  const s=r.summary, t=s.stage_seconds;
+  const times=[["นำข้อมูลเข้า",s.input_seconds],["ติดตั้งและตรวจระบบ",s.setup_seconds],["เตรียมข้อมูล",r.sections.reduce((sum,v,i,arr)=>arr.findIndex(a=>a.index===v.index)===i?sum+v.prepare_seconds:sum,0)],["ฝึกสะสม",t.train],["ทำงานจริง",s.active_seconds],["รวมทั้งหมด",s.wall_seconds]];
+  const description=r.source.cached?"ใช้ตำแหน่งกล้องและความลึกที่คำนวณไว้แล้ว ฝึกโมเดลใหม่ทั้งหมด เวลาเตรียมไฟล์รวมการโหลดแคช ส่วนเวลาหาตำแหน่งกล้องรอบเดิมไม่ได้รวมในรอบนี้":"เตรียมจากวิดีโอต้นฉบับทั้งสองเลนส์ รวมการหากล้องและความลึกใหม่ทุกช่วง";
+  const intro=`<article class="panel"><div class="row"><h3>คลิป ${esc(key)} · ${clock(r.source.duration_seconds)}</h3><span class="tag">${r.source.cached?"ใช้ค่ากล้องเดิม":"เริ่มจาก INSV"}</span></div>
+    <p>${description}</p>
+    <dl class="kpis">${metric("จับตำแหน่งได้",num(s.registered_captures))}${metric("จากทั้งหมด",num(s.expected_captures))}${metric("ช่วงที่ตรวจ",num(r.sections.length))}</dl>
+    <dl class="kpis">${metric("ภาพฝึก",num(s.train_views))}${metric("ภาพสำรอง",num(s.withheld_views))}${metric("วัดผล",num(s.scored_views))}</dl>
+    ${s.distinct?`<p class="note">เมื่อตัดภาพซ้ำข้ามช่วง เหลือภาพฝึก ${num(s.distinct.train_views)} ภาพ กันไว้ ${num(s.distinct.withheld_views)} ภาพ และใช้วัดผล ${num(s.distinct.scored_views)} ภาพ ตรวจแล้วว่าไม่มีภาพที่กันไว้ถูกนำไปฝึกสีในช่วงอื่น</p>`:""}
+    <dl class="kpis">${metric("PSNR · dB",num(s.metrics.final_psnr,2))}${metric("SSIM",num(s.metrics.final_ssim,4))}${metric("มุมต่ำ",num(r.sections.reduce((a,v)=>a+v.below_mean_color,0)))}</dl>
+    <div class="links">${data.library&&/^\d{3}$/.test(key)?`<a href="${key}/index.html">เวลาแยกตามขั้นและตัวดู 3D →</a>`:""}${link(key,"เปิดผลใน Drive")}${link("movie-"+key,"ดูวิดีโอใน Drive")}</div></article>`;
+  const timing=`<article class="panel"><h3>เวลารวมตามงาน</h3>${table(["ขั้นตอน","เวลา","วินาที"],times.map(([name,t])=>[name,clock(t),num(t,2)]),"compact")}
+     <p class="note">เวลาเตรียมและเวลาฝึกเป็นผลรวมของทุกช่วง งานที่ทำพร้อมกันจะนับครั้งเดียวในเวลาทำงานจริง เวลารวมทั้งหมดรวมการรอคิวด้วย</p></article>`;
+  $("route").innerHTML=`<div class="grid">${intro}${timing}</div>
+    <p>จำนวนเวลาที่จับตำแหน่งได้ตัดส่วนซ้อนออก ส่วนจำนวนภาพและคะแนนเฉลี่ยนับตามการใช้จริงในแต่ละโมเดล เวลาต่ำกว่า 1 ชั่วโมงแสดงเป็นนาทีและวินาที</p>${deviceTotals(r)}`;
+  const a=s.archive;
+  $("archive").innerHTML=!a?"":`<article class="panel single"><div class="row"><h3>คลิป 043 เทียบกับรุ่นละเอียดเดิม</h3><span class="tag">${num(a.sections)} ช่วง · ${num(a.scored_views)} มุม</span></div>
+    <div class="scroll">${table(["รุ่น","PSNR · dB","SSIM"],[["A100 · 960 px",num(a.matched_current.final_psnr,3),num(a.matched_current.final_ssim,4)],["L4 / T4 · 1,920 px",num(a.metrics.final_psnr,3),num(a.metrics.final_ssim,4)]])}</div>
+    <p>เรนเดอร์ PLY ทั้งสองรุ่นที่ 960 พิกเซล ในมุมเดียวกันและใช้หน้ากากเดียวกัน รุ่นเดิมฝึกหลายความละเอียดและมากกว่า 32,000 รอบ รุ่นเดิมเคยใช้ภาพที่กันไว้ช่วยตรวจรับท้องฟ้า และมีการซ่อมท้องฟ้าบางช่วง การวัดนี้จึงเหมาะกับการเลือกไฟล์เปิดดู ผลต่างรวมทั้งวิธีฝึกและการเลือกโมเดล</p>
+    <div class="links">${link("oldMovie","วิดีโอเดิม 1080p")}${link("oldViewer","ตัวดูเดิม")}${link("oldData","ข้อมูลสำหรับตัวดูเดิม")}</div></article>`;
+  showRows();
+}
+controls("clips",data.routes.map(r=>[r.clip,"คลิป "+r.clip]),selected.clip,showRoute);
+function showActivity(activity){
+  if (!activity?.duration) return;
+  $("activity").hidden=false;
+  $("overlap").textContent="เตรียมข้อมูล "+clock(activity.ready)+" · โปรเซสฝึก "+clock(activity.trained)+" · สองขั้นทำพร้อมกัน "+clock(activity.overlap)+" · เมื่อนับส่วนที่ซ้อนกันครั้งเดียว ใช้เวลา "+clock(activity.occupied);
+  const lanes=$("lanes");
+  const axis=document.createElement("div");
+  axis.className="axis";
+  for (let i=0;i<=4;i++){
+    const value=document.createElement("span");
+    value.textContent=clock(activity.duration*i/4);
+    axis.append(value);
+  }
+  lanes.append(axis);
+  data.routes.forEach((r,index)=>{
+    for (const phase of ["ready","trained"]){
+      const title=document.createElement("strong");
+      title.textContent=r.clip+(phase==="ready"?" · เตรียม":" · ฝึก");
+      const track=document.createElement("div");
+      track.className="track";
+      for (const item of activity.jobs.filter(v=>v.phase===phase&&v.clip===r.clip)){
+        const bar=document.createElement("button");
+        bar.type="button";
+        bar.className=phase;
+        bar.style.left=(100*item.start/activity.duration)+"%";
+        bar.style.width=(100*item.seconds/activity.duration)+"%";
+        bar.title=title.textContent+" · ช่วง "+(item.section+1)+" · เริ่ม "+clock(item.start)+" · ใช้เวลา "+num(item.seconds,1)+" วินาที";
+        bar.setAttribute("aria-label",bar.title);
+        const hint=()=>{$("job-info").textContent=bar.title};
+        bar.addEventListener("focus",hint);
+        bar.addEventListener("pointerenter",hint);
+        bar.onclick=()=>{
+          $("clips").children[index].click();
+          $("step-picker").value=String(item.section);
+          showSteps();
+          $("step-details").open=true;
+          $("step-picker").focus({preventScroll:true});
+          $("step-details").scrollIntoView({block:"start"});
+        };
+        track.append(bar);
+      }
+      lanes.append(title,track);
+    }
+  });
+}
+showActivity(data.activity);
+$("sort").addEventListener("change",showRows);
+showRoute(selected.clip);
+const mapping=data.solvers.map(r=>[esc(r.clip)+" · "+String(Number(r.window)+1).padStart(2,"0"),({joint:"CUDA ตำแหน่ง + BA",ba:"CUDA เฉพาะ BA",bounded:"CUDA จำกัดระยะ + BA",consensus:"CUDA คัด 3 จาก 5 + BA"})[r.mode]||esc(r.mode),num(r.native.seconds,2),num(r.candidate.seconds,2),num(r.speedup,2)+"×",num(r.native.error_px,4)+" → "+num(r.candidate.error_px,4),num(r.comparison.rotation_p95_deg,3)+"°",r.passed?"ผ่าน":"ไม่ผ่าน"]);
+const solverTrials=data.solvers.flatMap(r=>(r.repeats||[]).map((trial,i)=>[
+  esc(r.clip)+" · "+String(Number(r.window)+1).padStart(2,"0"),r.mode==="ba"?"CUDA เฉพาะ BA":"คัด 3 จาก 5",i+1,num(trial.seconds,2),
+  trial.positioning_seconds==null?"—":num(trial.positioning_seconds,2),num(trial.error_px,4),
+  num(trial.comparison.center_p95_fraction_of_span*100,4)+"%",num(trial.comparison.rotation_p95_deg,4)+"°",
+  trial.comparison.passed?"ผ่าน":"ไม่ผ่าน"
+]));
+const saved=(data.saved_alignment||[]).map(r=>[
+  esc(r.clip)+" · "+String(Number(r.window)+1).padStart(2,"0"),r.device==="cpu"?"CPU":"CPU + CUDA",r.captures,
+  num(r.error_px,4),num(r.center_p95_fraction_of_span*100,4)+"%",num(r.rotation_p95_deg,4)+"°",num(r.relative_rotation_p95_deg,4)+"°"
+]);
+const stereo=data.stereo.map(r=>[esc(r.clip),num(r.cpu.seconds,3),num(r.cuda.seconds,3),num(r.speedup,2)+"×",num(r.cpu.median_error*100,3)+" → "+num(r.cuda.median_error*100,3)+"%",num(r.common)]);
+const p=data.projection, masks=data.masks, longer=data.projection_long, transfer=data.transfer;
+const prep=data.preparation_trial;
+const wholePrep=prep?`<article class="panel single">
+  <div class="row"><h3>เตรียมข้อมูลจาก INSV จนพร้อมฝึก · ${esc(prep.clip)} ช่วง ${num(Number(prep.window)+1)}</h3>
+  <span class="tag">${num(prep.exposures)} จังหวะ · ${num(prep.views)} ภาพ</span></div>
+  <dl class="kpis">${metric("วิธีเดิม",clock(prep.baseline))}${metric("อัตโนมัติ",clock(prep.auto))}${metric("อัตราเร่ง",num(prep.speedup,2)+"×")}</dl>
+  <p>ทั้งสองรอบอ่านไฟล์ในเครื่อง A100 ใช้ NVDEC และ CUDA สำหรับหน้ากากกับ SIFT วิธีเดิมใช้ CPU ใน SfM หลังจับคู่และ Stereo Depth ระบบอัตโนมัติเพิ่ม CUDA ในการปรับกล้องกับจุด และวัดความลึก ${num(prep.cuda_pairs)} คู่ พร้อมซ้อนงานอ่านเขียนหน้ากาก</p>
+  <p>ตรวจ SHA-256 แล้ว ภาพ ${num(prep.identical_images)} ไฟล์ และหน้ากาก ${num(prep.identical_masks)} ไฟล์ตรงกันทุกไบต์ทั้งสองวิธีและชุดที่ใช้ฝึกโมเดลจริง</p>
+  <div class="scroll">${table(["ขั้นตอน","เดิม · วิ","อัตโนมัติ · วิ","เวลาที่ลด · วิ"],
+    [...Object.entries(prep.stages),["total",[prep.baseline,prep.auto]]].map(([k,[a,b]])=>[
+      k==="total"?"รวมเวลาที่จับจริง":esc(data.stageLabels[k]||k),num(a,3),num(b,3),signed(a-b,3)
+    ]),"compact prep-table")}</div>
+  <p><strong>เวลารวม${prep.auto<=prep.baseline?"ลด":"เพิ่ม"} ${num(Math.abs(prep.baseline-prep.auto),2)} วินาที (${num(100*Math.abs(1-prep.auto/prep.baseline),1)}%)</strong> ไม่รวมการโอนจาก Drive การฝึก และการเรนเดอร์ ค่าฉายกลับ ${num(prep.reprojection_px[0],4)} → ${num(prep.reprojection_px[1],4)} px ตำแหน่งต่างที่ p95 ${num(100*prep.comparison.center_p95_fraction_of_span,4)}% และมุมต่าง ${num(prep.comparison.rotation_p95_deg,4)}°</p>
+  <p>ทดลองหนึ่งรอบต่อวิธี ขณะ A100 ฝึกช่วงอื่นอยู่ ระบบอัตโนมัติรันก่อน แม้ใช้ SIFT บน CUDA เหมือนกัน เวลาหาจุดเด่นต่างกัน ${num(Math.abs(prep.stages.feature_extraction[1]-prep.stages.feature_extraction[0]),2)} วินาที ผลรวมใช้เวลาตั้งแต่เริ่มจนจบ รวมงานย่อยที่ไม่ได้จับเวลาแยก</p>
+</article>`:"";
+$("accelerators").innerHTML=`${wholePrep}<article class="panel single"><h3>SfM หลังจับคู่ภาพ</h3>
+  <p class="mobile-tip">เลื่อนตารางไปทางขวาเพื่อดูผลครบทุกคอลัมน์ →</p>
+  <div class="scroll">${table(["คลิป · ช่วง","ขั้นที่เร่ง","CPU · วิ","ผสม · วิ","อัตราเร่ง","คลาดเคลื่อน · px","มุม p95","ผล"],mapping)}</div>
+  <p>BA คือการปรับตำแหน่งกล้องและจุดสามมิติร่วมกัน ใช้ฐานข้อมูลจุดที่จับคู่ชุดเดียวกัน เทียบจำนวนกล้อง จุด การติดตาม และความคลาดเคลื่อน รวมถึงการเปลี่ยนมุมและตำแหน่งเทียบกับผลอ้างอิงจาก Ceres เวลาด้านบนแยกจากการทดลองบน Mac</p>
+  ${solverTrials.length?`<details><summary>ดูผล SfM ทีละรอบและความต่างของตำแหน่งกล้อง</summary>
+    <p>วิธีคัด 3 จาก 5 ใช้ GPU หาตำแหน่งกล้อง 5 ครั้งต่อรอบ เลือก 3 ชุดที่สอดคล้องกันมาเฉลี่ยก่อนปรับกล้องและจุดร่วมกัน ตารางหลักแสดงเวลามัธยฐานและค่าคลาดเคลื่อนสูงสุดจาก 2 รอบ ต้องผ่านเกณฑ์ทั้งคู่และเร็วกว่าเดิมเกิน 5%</p>
+    <div class="scroll">${table(["คลิป · ช่วง","วิธี","รอบ","SfM · วิ","หาตำแหน่ง · วิ","คลาดเคลื่อน · px","ตำแหน่ง p95","มุม p95","คุณภาพ"],solverTrials)}</div>
+    <p>ทดสอบวิธีนี้แยกหลังเริ่มสร้างเส้นทางจริง เวลาของโมเดลด้านบนยังคงเป็นเวลาที่ใช้สร้างไฟล์นั้น</p></details>`:""}
+  <p>เกณฑ์ทดสอบต้องคงกล้องครบ จำนวนจุดและการสังเกตไม่น้อยกว่า 97% มุม p95 ต่างไม่เกิน 0.3° และตำแหน่ง p95 ต่างไม่เกิน 0.3% ของขนาดเส้นทาง โดยตรวจความคลาดเคลื่อนพิกเซลควบคู่กัน</p>
+  </article>
+  ${saved.length?`<article class="panel single"><h3>ตรวจตำแหน่งกล้องที่ใช้ฝึกโมเดลจริง</h3>
+  <p>เทียบกับการคำนวณซ้ำด้วย Ceres บน CPU จัดแนวกล้องทั้งสองเลนส์ร่วมกันหนึ่งครั้ง แล้ววัดค่าที่เปอร์เซ็นไทล์ 95 คอลัมน์สุดท้ายเทียบการหันกล้องระหว่างจังหวะติดกัน</p>
+  <div class="scroll">${table(["คลิป · ช่วง","SfM ที่ใช้","จังหวะ","ฉายกลับ · px","ตำแหน่ง","มุมกล้อง","การเปลี่ยนมุม"],saved)}</div>
+  <p>ตำแหน่งคิดเป็นร้อยละของขนาดเส้นทางในช่วงนั้น คะแนนแสดงความสอดคล้องระหว่างวิธีคำนวณ ไม่มีพิกัดภาคสนามสำหรับตรวจระยะจริง</p></article>`:""}
+  <article class="panel single"><h3>Stereo Depth ที่ 384 พิกเซล</h3><div class="scroll">${table(["คลิป","CPU · วิ","ผสม · วิ","อัตราเร่ง","คลาดเคลื่อนมัธยฐาน","จุดตรวจร่วม"],stereo)}</div>
+  <p>ความคลาดเคลื่อนใช้จุดจาก SfM เป็นตัวอ้างอิงเฉพาะบริเวณที่ตรวจได้ ภาพที่ผ่านเกณฑ์ของ 166 มีจำนวนน้อย เวลารวมการเริ่ม GPU การจัดแนวและตรวจความลึกแล้ว</p></article>
+  ${masks?`<article class="panel single"><h3>หน้ากากคน · 166</h3>
+  <p>อ่านภาพและเขียนหน้ากากบน CPU พร้อมกับแยกคนบน CUDA เวลาเฉลี่ยรวมโหลดโมเดลจาก ${num(masks.serial,2)} เป็น ${num(masks.pipeline,2)} วินาที เร็วขึ้น ${num(masks.speedup,2)}× ทดสอบสลับ 4 รอบจากภาพ ${num(masks.images)} ใบ ไฟล์หน้ากาก ${num(masks.masks)} ใบตรงกันทุกไบต์</p></article>`:""}
+  <article class="panel single"><h3>ฉายภาพพร้อมกับหาแนวกล้อง</h3>
+  <div class="scroll">${table(["คลิป","เตรียมตามลำดับ · วิ","เตรียมซ้อนกัน · วิ","เวลาซ้อน · วิ","ภาพและหน้ากากตรงกัน"],[["008",p],["166",longer]].filter(([,r])=>r).map(([k,r])=>[k,num(r.serial,2),num(r.parallel,2),num(r.overlap,2),num(r.images.identical)+" / "+num(r.images.original)+" คู่"]))}</div>
+  <p>การซ้อนขั้นตอนช่วยลดเวลาในคลิป 008 งานยาวยังคงฉายภาพหลัง SfM เพื่อให้การหาจุดร่วมและตำแหน่งกล้องใช้ทรัพยากรได้เต็มที่</p>
+  ${longer?`<p>ช่วงที่ 2 ของคลิป 166 ทดลองพร้อมการอ่านและเขียนหน้ากากแบบใหม่ ระหว่างที่เครื่องกำลังฝึกโมเดลและเตรียมช่วงอื่นอยู่ เวลา SfM เพิ่มจาก ${num(longer.steps.mapping[0],2)} เป็น ${num(longer.steps.mapping[1],2)} วินาที ผลนี้สะท้อนภาระงานร่วมด้วย เมื่อทำ SfM ใหม่ ตำแหน่งกล้อง p95 ต่าง ${num(longer.p95_center_percent,3)}% ของขนาดเส้นทาง มุมต่าง ${num(longer.p95_rotation_deg,3)}°</p>`:""}</article>
+  ${transfer?`<article class="panel single"><h3>อ่านวิดีโอจาก Drive · 043</h3>
+  <p>อ่านพร้อมเขียนลงดิสก์และคำนวณ SHA-256 ใช้ข้อมูล 6 ตำแหน่งที่ไม่ซ้ำกัน ตำแหน่งละ ${num(transfer.bytes_per_range/2**20)} MiB เทียบกับไฟล์บน Mac แล้วข้อมูลตรงทั้งหมด</p>
+  <div class="scroll">${table(["วิธีอ่านใน Colab","เวลาเฉลี่ย · วิ"],["ตามลำดับ","อ่านล่วงหน้า 1 เธรด","อ่านแบ่งช่วง 4 เธรด"].map((label,i)=>[label,num(transfer.seconds[[0,1,4][i]],2)]))}</div>
+  <p>ใช้วิธีตามลำดับต่อไป ความเร็วขึ้นอยู่กับแคชและเครือข่าย ผลตัวอย่างนี้ใช้ประมาณเวลาโอนทั้งไฟล์ได้จำกัด</p></article>`:""}`;
+
+function showScrollHints(){
+  for(const box of document.querySelectorAll(".scroll")){
+    if(box.scrollWidth<=box.clientWidth+2) continue;
+    box.tabIndex=0;
+    box.setAttribute("aria-label","เลื่อนตารางไปทางขวาเพื่อดูข้อมูลเพิ่มเติม");
+    box.title="เลื่อนไปทางขวาเพื่อดูข้อมูลเพิ่มเติม";
+  }
+}
+showScrollHints();
+</script></body></html>

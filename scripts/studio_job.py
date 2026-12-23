@@ -1,4 +1,4 @@
-"""Process one uploaded video with the existing local reconstruction tools."""
+"""Process one local video with the existing local reconstruction tools."""
 
 import fcntl
 import json
@@ -30,6 +30,10 @@ def run(folder):
         with (folder.parent / "worker.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             status("inspect")
+            if job.get("linked"):
+                failure = "ไม่พบวิดีโอต้นฉบับหรือไฟล์เปลี่ยนไป ตรวจสอบตำแหน่งไฟล์และไดรฟ์"
+                if not source.is_symlink() or source.stat().st_size != job["size"]:
+                    raise ValueError("Source unavailable")
             failure = "อ่านวิดีโอไม่ได้ ลองส่งออกคลิปเป็น MP4 แล้วนำเข้าอีกครั้ง"
             raw = subprocess.check_output(
                 [

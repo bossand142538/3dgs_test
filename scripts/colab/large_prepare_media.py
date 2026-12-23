@@ -17,13 +17,36 @@ import pycolmap as pc
 from scipy.spatial.transform import Rotation
 
 
+def studio_pairs(folder, names, lo, hi, rate):
+    """Share Mac Studio's paired sharpness score, fixed holdout clock and endpoints."""
+    from x4.pair_sampling import choose_pairs, lens_score
+
+    paths = [folder / lens / name for name in names for lens in "ab"]
+    with ThreadPoolExecutor(4) as pool:
+        scores = np.asarray(list(pool.map(lens_score, paths))).reshape(-1, 2)
+    # Both backends decode two candidates per exposure in detail mode.
+    count = min(len(names), hi - lo + 1, max(3, round(len(names) / 2)))
+    if count < 2:
+        raise ValueError("Not enough synchronized X4 exposures")
+    selected = choose_pairs(scores, count, 2 if count >= 4 else None)
+    groups = {}
+    for idx, pos in enumerate(selected, lo):
+        name = names[pos]
+        n = int(Path(name).stem)
+        groups[idx] = [(float(scores[pos].mean()), n, name, float(n / rate))]
+    return groups
+
+
 def decode_select(
-    source, scratch, stream, lo, hi, fps, *, verify_hw_frames=False, timing=None
+    source, scratch, stream, lo, hi, fps, *, verify_hw_frames=False, timing=None,
+    offset_seconds=0.0, duration_seconds=None, studio_selection=False,
 ):
     """Capture indices are absolute time bins. Overlapping windows select identical frames."""
     started = time.perf_counter()
     rate = Fraction(stream["avg_frame_rate"])
-    start, end = (lo - 1) / fps, hi / fps
+    start, end = offset_seconds + (lo - 1) / fps, offset_seconds + hi / fps
+    if duration_seconds is not None:
+        end = min(end, offset_seconds + duration_seconds)
     seek = max(0.0, start - 0.15)
     ffmpeg = ["ffmpeg", "-hide_banner", "-v", "error", "-nostdin", "-y"]
     helps = subprocess.check_output(
@@ -32,7 +55,8 @@ def decode_select(
     modern = b"-fps_mode" in helps
     filt = (
         f"select='gte(t,{start:.9f})*lt(t,{end:.9f})*"
-        f"gt(floor((t+0.000001)*{2 * fps}),floor((t-{1 / float(rate):.12f}+0.000001)*{2 * fps}))'"
+        f"gt(floor((t-{offset_seconds:.9f}+0.000001)*{2 * fps}),"
+        f"floor((t-{offset_seconds:.9f}-{1 / float(rate):.12f}+0.000001)*{2 * fps}))'"
     )
     args = [
         "-threads",
@@ -118,15 +142,18 @@ def decode_select(
             scores.append(math.log1p(cv2.Laplacian(patch, cv2.CV_32F).var()) * exposure)
         return float(np.mean(scores))
 
-    groups = defaultdict(list)
     cv2.setNumThreads(1)
-    with ThreadPoolExecutor(4) as pool:
-        for name, quality in zip(pairs[0], pool.map(score, pairs[0])):
-            n = int(Path(name).stem)
-            t = n / float(rate)
-            idx = 1 + math.floor((t + 1e-6) * fps)
-            if lo <= idx <= hi:
-                groups[idx].append((quality, n, name, t))
+    if studio_selection:
+        groups = studio_pairs(scratch / "candidates", pairs[0], lo, hi, rate)
+    else:
+        groups = defaultdict(list)
+        with ThreadPoolExecutor(4) as pool:
+            for name, quality in zip(pairs[0], pool.map(score, pairs[0])):
+                n = int(Path(name).stem)
+                t = n / float(rate)
+                idx = 1 + math.floor((t - offset_seconds + 1e-6) * fps)
+                if lo <= idx <= hi:
+                    groups[idx].append((quality, n, name, t))
     chosen = {}
     for idx, candidates in sorted(groups.items()):
         quality, frame, name, t = max(candidates, key=lambda c: (c[0], -c[1]))
@@ -277,11 +304,12 @@ def project_tracks(out, model, ids, side):
                 pc.Rigid3d(pc.Rotation3d(rot.T), np.zeros(3)) * im.cam_from_world(),
             )
             for j, k in enumerate(pts[ix]):
-                tracks[int(k)].append((image_id, j))
+                tracks[int(k)].append((image_id, j, n))
     for k, observations in tracks.items():
-        if len(observations) >= 2:
+        # Multiple virtual directions at one instant share the physical detector.
+        if len({n for _, _, n in observations}) >= 2:
             tr = pc.Track()
-            for i, j in observations:
+            for i, j, _ in observations:
                 tr.add_element(i, j)
             pt = model.points3D[k]
             new.add_point3D(pt.xyz, tr, pt.color)

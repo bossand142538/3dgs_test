@@ -1,4 +1,5 @@
-import { estimateInputs, movieDuration } from "./clip-estimate.js";
+import { videoSample } from "./video-sample.js";
+import { estimateInputs } from "./clip-estimate.js";
 import { presets, scenePreset, samplingBounds } from "./quality-modes.js";
 import { showNewJob, sizeText } from "./gallery.js";
 
@@ -6,7 +7,7 @@ const el = id => document.getElementById(id);
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const create = el("create");
 let sourceType = "normal";
-let file, objectURL, uploading = false;
+let file, busy = false;
 let capacity, movieSeconds, manualRate = false;
 function applyMode() {
   const config = presets[sourceType];
@@ -39,21 +40,38 @@ function clearFile() {
   file = null;
   capacity = movieSeconds = undefined;
   el("storage-detail").hidden = el("storage-warning").hidden = true;
-  el("file").value = "";
   el("clip").removeAttribute("src");
   el("clip").load();
-  if (objectURL) URL.revokeObjectURL(objectURL);
-  objectURL = null;
   el("submit").disabled = true;
 }
 
-function selectFile(files) {
-  if (uploading || !files.length) return;
-  const selected = files[0];
-  if (files.length !== 1 || !/\.(mp4|mov|m4v|webm|mkv|insv)$/i.test(selected.name)) {
-    return invalidFile("เลือกไฟล์เดียวในรูปแบบ MP4, MOV, M4V, WebM, MKV หรือ INSV (X4)");
+async function pickVideo(dropped) {
+  if (busy) return;
+  busy = true;
+  for (const id of ["choose", "change", "submit", "cancel"]) el(id).disabled = true;
+  try {
+    const headers = { "X-Studio-Picker": "1" };
+    if (dropped) {
+      if (!dropped.size) throw new Error("ไฟล์นี้ไม่มีข้อมูล");
+      headers["X-Video-Name"] = encodeURIComponent(dropped.name);
+      headers["X-Video-Size"] = String(dropped.size);
+      headers["X-Video-Sample"] = await videoSample(dropped.size,
+        (offset, length) => dropped.slice(offset, offset + length).arrayBuffer());
+    }
+    const response = await fetch(dropped ? "/api/drop-video" : "/api/pick-video", { method: "POST", headers });
+    const selected = await response.json();
+    if (!response.ok) throw new Error(selected.error);
+    if (selected) selectFile(selected);
+  } catch (e) {
+    invalidFile(e.message);
+  } finally {
+    busy = false;
+    for (const id of ["choose", "change", "cancel"]) el(id).disabled = false;
+    el("submit").disabled = !file;
   }
-  if (!selected.size) return invalidFile("ไฟล์นี้ไม่มีข้อมูล");
+}
+
+function selectFile(selected) {
   clearFile();
   message();
   file = selected;
@@ -72,19 +90,15 @@ function selectFile(files) {
   if (type === "x4") {
     el("clip").hidden = true;
     el("filemeta").textContent += " · Insta360 X4 · 360°";
-    movieDuration(selected).then(duration => {
-      if (file !== selected || !duration) return;
-      movieSeconds = duration;
-      el("filemeta").textContent += " · " + duration.toFixed(1) + " วินาที";
+    if (selected.duration) {
+      movieSeconds = selected.duration;
+      el("filemeta").textContent += " · " + movieSeconds.toFixed(1) + " วินาที";
       updateRateHint();
-    });
-    el("submit").disabled = false;
+    }
     return;
   }
   el("clip").hidden = false;
-  objectURL = URL.createObjectURL(file);
-  el("clip").src = objectURL;
-  el("submit").disabled = false;
+  el("clip").src = "/api/video/" + selected.token;
 }
 
 el("clip").addEventListener("loadedmetadata", () => {
@@ -101,7 +115,6 @@ el("clip").addEventListener("error", () => {
 });
 
 function invalidFile(reason) {
-  el("file").value = "";
   if (create.open) return message(reason, true);
   el("reason").textContent = reason;
   el("invalid").showModal();
@@ -109,10 +122,10 @@ function invalidFile(reason) {
 el("tips").onclick = () => el("guide").showModal();
 el("retry").onclick = () => {
   el("invalid").close();
-  el("file").click();
+  pickVideo();
 };
 el("cancel").onclick = () => create.close();
-create.oncancel = event => { if (uploading) event.preventDefault(); };
+create.oncancel = event => { if (busy) event.preventDefault(); };
 create.onclose = () => {
   clearFile();
   message();
@@ -120,53 +133,34 @@ create.onclose = () => {
   applySource("normal");
   el("advanced").open = false;
 };
-for (const id of ["choose", "change"]) el(id).onclick = () => el("file").click();
-el("file").onchange = () => selectFile(Array.from(el("file").files));
-const zone = el("dropzone");
-function canDrop(event) {
-  return !uploading && event.dataTransfer.types.includes("Files")
-    && !document.querySelector("dialog[open]:not(#create)");
-}
-window.addEventListener("dragover", event => {
-  if (event.dataTransfer.types.includes("Files")) event.preventDefault();
-  if (canDrop(event)) {
-    zone.hidden = create.open;
-    create.classList.add("dragging");
-  }
-});
-function endDrag() {
-  zone.hidden = true;
-  create.classList.remove("dragging");
-}
-window.addEventListener("dragleave", event => {
-  if (!event.relatedTarget) endDrag();
-});
-window.addEventListener("drop", event => {
-  endDrag();
-  if (event.dataTransfer.types.includes("Files")) event.preventDefault();
-  if (canDrop(event)) selectFile(event.dataTransfer.files);
-});
-
-function sendVideo(selected) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/jobs");
-    xhr.responseType = "json";
-    xhr.setRequestHeader("Content-Type", "application/octet-stream");
-    xhr.setRequestHeader("X-Video-Name", encodeURIComponent(selected.name));
-    xhr.setRequestHeader("X-Scene-Mode", mode());
-    const rate = el("frame-rate").valueAsNumber;
-    if (!samplingBounds(sourceType, mode(), rate, manualRate, movieSeconds).auto) {
-      xhr.setRequestHeader("X-Frame-Rate", rate);
-    }
-    xhr.setRequestHeader("X-Resolution", el("resolution").value);
-    xhr.upload.onprogress = e => {
-      if (e.lengthComputable) el("upload-progress").value = Math.round(e.loaded * 100 / e.total);
-    };
-    xhr.onload = () => xhr.status === 202 && xhr.response?.id ? resolve() : reject(new Error(xhr.response?.error || "นำเข้าไม่สำเร็จ ตรวจสอบว่าเซิร์ฟเวอร์ Splat Studio ทำงานอยู่"));
-    xhr.onerror = () => reject(new Error("ขาดการเชื่อมต่อ ตรวจสอบรายการงานก่อนลองอีกครั้ง"));
-    xhr.send(selected);
+for (const id of ["choose", "change"]) el(id).onclick = () => pickVideo();
+for (const type of ["dragover", "drop"]) {
+  window.addEventListener(type, event => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    if (busy || document.querySelector("dialog[open]:not(#create)")) return;
+    event.dataTransfer.dropEffect = "copy";
+    if (type !== "drop") return;
+    const files = event.dataTransfer.files;
+    if (files.length !== 1) return invalidFile("กรุณาวางวิดีโอครั้งละหนึ่งไฟล์");
+    pickVideo(files[0]);
   });
+}
+
+async function createJob(selected) {
+  const headers = {
+    "X-Video-Token": selected.token,
+    "X-Scene-Mode": mode(),
+    "X-Resolution": el("resolution").value,
+  };
+  const rate = el("frame-rate").valueAsNumber;
+  if (!samplingBounds(sourceType, mode(), rate, manualRate, movieSeconds).auto) {
+    headers["X-Frame-Rate"] = String(rate);
+  }
+  const response = await fetch("/api/jobs", { method: "POST", headers });
+  const job = await response.json();
+  if (!response.ok || !job.id) throw new Error(job.error || "สร้างงานไม่สำเร็จ");
+  return job;
 }
 
 function updateStorage(count) {
@@ -177,15 +171,13 @@ function updateStorage(count) {
   const originalEdge = sourceType === "normal" && el("clip").videoWidth
     ? Math.max(el("clip").videoWidth, el("clip").videoHeight) : edge;
   const grid = mode() === "ultra" ? Math.min(edge, originalEdge) : 0;
-  const estimate = estimateInputs(file.size, count, grid, capacity.profiles);
+  const estimate = estimateInputs(0, count, grid, capacity.profiles);
   const space = "พื้นที่ว่าง " + sizeText(capacity.available);
   const text = estimate
-    ? `ไฟล์ต้นฉบับและข้อมูลฝึกประมาณ ${sizeText(estimate)} จากงานก่อนหน้า · ${space} ยังไม่รวมโมเดลและไฟล์ชั่วคราว`
+    ? `ข้อมูลฝึกประมาณ ${sizeText(estimate)} จากงานก่อนหน้า · ${space} ยังไม่รวมโมเดลและไฟล์ชั่วคราว`
     : space;
-  if (file.size > capacity.available || estimate > capacity.available) {
-    warning.textContent = file.size > capacity.available
-      ? "พื้นที่ไม่พอสำหรับสำเนาวิดีโอ · " + space
-      : "พื้นที่อาจไม่พอ · " + text;
+  if (estimate > capacity.available) {
+    warning.textContent = "พื้นที่อาจไม่พอ · " + text;
     warning.hidden = false;
   } else {
     detail.textContent = text;
@@ -220,7 +212,7 @@ el("frame-rate").oninput = event => {
   updateRateHint();
 };
 el("submit").onclick = async () => {
-  if (!file || uploading) return;
+  if (!file || busy) return;
   const rate = el("frame-rate");
   rate.setCustomValidity(rate.valueAsNumber <= 0 ? "กรอกความถี่มากกว่าศูนย์" : "");
   if (!rate.checkValidity()) {
@@ -228,21 +220,20 @@ el("submit").onclick = async () => {
     rate.reportValidity();
     return;
   }
-  uploading = true;
+  busy = true;
   for (const id of ["submit", "change", "cancel", "quality", "frame-rate", "resolution"]) el(id).disabled = true;
-  el("upload-progress").value = 0;
-  el("upload-progress").hidden = false;
-  message("กำลังนำเข้าวิดีโอ…");
+  el("job-progress").hidden = false;
+  message("กำลังสร้างงาน…");
   try {
-    const job = await sendVideo(file);
+    const job = await createJob(file);
     create.close();
     showNewJob(job);
   } catch (e) {
     message(e.message, true);
   } finally {
-    uploading = false;
+    busy = false;
     for (const id of ["change", "cancel", "quality", "frame-rate", "resolution"]) el(id).disabled = false;
     el("submit").disabled = !file;
-    el("upload-progress").hidden = true;
+    el("job-progress").hidden = true;
   }
 };

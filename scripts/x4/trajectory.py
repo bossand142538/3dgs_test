@@ -2,7 +2,6 @@
 
 import numpy as np
 from scipy.spatial import cKDTree
-from x4.floor_support import collect_floor
 
 
 def growth_range(cameras, points):
@@ -65,6 +64,7 @@ def haze_mask(xyz, sigma, logits, centers, height, evidence):
 def training_geometry(work, cameras, info):
     """Infer the near range from a reliable floor without assuming metric units."""
     import pycolmap
+    from x4.floor_support import collect_floor
 
     train = [c for c in cameras if c.image_name not in info["holdout"]]
     sparse = work / "colmap-stereo/sparse"

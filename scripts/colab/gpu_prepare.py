@@ -152,6 +152,60 @@ def gpu_window(source, work, window, probe_data, lenses, options, device, thread
                     )
 
             request = ceres.configure_global(config, 2 * len(frames), solver)
+            if native and options.ba_device == "auto":
+                import gpu_pose_policy
+
+                try:
+                    from x4.stereo_cuda import device_name
+
+                    # nvidia-smi lists physical devices, including hidden devices.
+                    active = device_name()
+                except (ImportError, RuntimeError, OSError):
+                    active = None
+                profile["active_gpu"] = active
+                method = gpu_pose_policy.choose(active, pc.__version__, len(frames))
+                if method != "native":
+                    # Keep native Ceres reports separate from the custom CUDA stages.
+                    # A native CPU solve is always available for a rejected GPU candidate.
+                    log = log_dir / f"mapping-{len(attempts)}.log"
+                    result = {"attempt": "calibrated_" + method, "pose": {}}
+                    attempts.append(result)
+                    start = time.perf_counter()
+                    try:
+                        with ceres.record_global(log):
+                            fast = gpu_pose_policy.run(
+                                method, db, images, folder, config, result["pose"]
+                            )
+                        supported = adequate(fast, len(frames)) and any(
+                            m.num_points3D() >= 20 * len(frames)
+                            and m.compute_num_observations() >= 100 * len(frames)
+                            and m.num_reg_frames() >= 0.95 * len(frames)
+                            and m.compute_mean_reprojection_error() <= 1.3
+                            for m in fast.values()
+                        )
+                        result["accepted"] = supported
+                        if supported:
+                            return fast
+                        result["error"] = "Insufficient calibrated support"
+                    except (
+                        ImportError,
+                        OSError,
+                        ValueError,
+                        KeyError,
+                        RuntimeError,
+                        TypeError,
+                        ArithmeticError,
+                        MemoryError,
+                    ) as exc:
+                        result["error"] = str(exc)[:700]
+                    finally:
+                        result["audit"] = ceres.audit_global(log)
+                        result["seconds"] = round(time.perf_counter() - start, 3)
+                        print(
+                            f"X4 {method} pose solver: {result['seconds']} s, "
+                            f"{result.get('error', 'accepted')}",
+                            flush=True,
+                        )
             use_cuda = (
                 config.mapper.global_positioning.use_gpu
                 or config.mapper.bundle_adjustment.ceres.use_gpu
@@ -193,7 +247,30 @@ def gpu_window(source, work, window, probe_data, lenses, options, device, thread
         mode=options.projection if native else "cpu",
         report=profile["projection"],
     )
-    decoder = partial(decode_select, verify_hw_frames=True, timing=timings)
+    early = None
+    if native and projection.concurrent_enabled(
+        work,
+        profile["hardware"],
+        threads,
+        options.projection,
+        captures=window[4] - window[3] + 1,
+        side=options.view_size,
+    ):
+        profile["early_projection"] = {}
+        early = partial(
+            projection.overlap,
+            mode=options.projection,
+            report=profile["projection"],
+            trace=profile["early_projection"],
+        )
+    decoder = partial(
+        decode_select,
+        verify_hw_frames=True,
+        timing=timings,
+        offset_seconds=getattr(options, "start_seconds", 0.0),
+        duration_seconds=getattr(options, "duration_seconds", None),
+        studio_selection=getattr(options, "input_kind", None) == "x4",
+    )
     row = base.window_poses(
         source,
         work,
@@ -207,9 +284,30 @@ def gpu_window(source, work, window, probe_data, lenses, options, device, thread
         mapping=mapping,
         projector=projector,
         decoder=decoder,
+        preproject=early,
     )
+    profile["segmentation"].update(row.pop("mask_profile", {}))
+    if overlap := profile.get("early_projection"):
+        # The blocking projection timer contains the wait and final track remap.
+        # Add just the earlier image time, once per window.
+        timings["projection"] = round(
+            timings["projection"] + overlap["overlapped_seconds"], 3
+        )
     observed = set()
     for attempt in profile["mapping_runs"]:
+        pose = attempt.get("pose", {})
+        accelerated = any(
+            c.get("positioning", {}).get("device", "").startswith("cuda")
+            for c in pose.get("components", [])
+        ) or any(
+            solve["device"].startswith("cuda")
+            for call in pose.get("bundle", [])
+            for solve in call["solves"]
+        )
+        if attempt.get("accepted") and accelerated:
+            observed.add("cuda")
+            # Rotation averaging and retriangulation remain native CPU steps.
+            observed.add("cpu")
         for k in ("global_positioning", "bundle_adjustment"):
             observed.update(
                 backend
@@ -245,7 +343,7 @@ def main():
         "--ba-device",
         choices=["auto", "cpu"],
         default="auto",
-        help="Auto requires positive native Ceres GPU evidence before requesting accelerated solves.",
+        help="Auto uses a measured X4 CUDA solver or a verified Ceres backend, with CPU fallback.",
     )
     parser.add_argument(
         "--benchmark-against", type=Path, help="Prior run's matching window JSON."

@@ -1,0 +1,103 @@
+<style>
+#studio {font:14px/1.48 system-ui,"Noto Sans Thai",sans-serif;color:#ecf1f4;background:#13171e;max-width:1080px;border:1px solid #343942;border-radius:16px;padding:18px;margin:4px auto;box-sizing:border-box;color-scheme:dark}
+#studio * {box-sizing:border-box}
+#studio [hidden]{display:none!important}
+#studio h2,#studio p {margin:0}
+#studio h2 {color:#ecf1f4;font-size:19px;letter-spacing:-.5px}
+#studio .muted,#studio small {color:#aeb9c8;font-size:12px}
+#studio .row {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#studio .between {justify-content:space-between}
+#studio .chip {font-size:12px;padding:4px 9px;border-radius:20px;color:#97ecd7;background:#16302f}
+#studio .cols {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(255px,1fr);gap:20px;margin:16px 0}
+#studio .col {min-width:0}
+#studio button,#studio select,#studio input {font:inherit;min-width:0;border-radius:9px;padding:7px 10px;color:inherit;background:#1d232d;border:1px solid #36404e;max-width:100%}
+#studio button,#studio select,#studio summary {cursor:pointer}
+#studio button:disabled {opacity:.5;cursor:default}
+#studio button:hover:not(:disabled) {background:#283444}
+#studio button[aria-pressed="true"] {background:#173733;color:#a4f5e0;border-color:#51bda3}
+#studio :focus-visible {outline:2px solid #f6cc79;outline-offset:2px}
+#studio #go {background:#92f1d5;color:#0f2525;font-weight:650;padding:9px 20px;border:none}
+#studio #go:hover:not(:disabled){background:#b0f6e2}
+#studio .tabs {display:flex;gap:6px;flex-wrap:wrap}
+#studio .tabs button {flex:auto}
+#studio .retain {display:flex;align-items:flex-start;gap:8px;margin-top:12px;font-size:13px;cursor:pointer}
+#studio .retain input {width:16px;height:16px;flex:none;margin:2px 0 0;accent-color:#92f1d5}
+#studio #forget {margin-top:10px;font-size:13px}
+#studio #files {display:flex;flex-direction:column;gap:5px;max-height:230px;overflow:auto;padding:2px;margin-top:6px}
+#studio #files button {text-align:left;display:flex;align-items:center;gap:8px;justify-content:space-between;flex-shrink:0;font-size:13px}
+#studio #files button span {overflow-wrap:anywhere}
+#studio #files small {white-space:nowrap}
+#studio #path {font-size:12px;color:#adbccd;overflow-wrap:anywhere;flex:1;min-width:40px}
+#studio #filter {width:100%;padding:5px 9px;font-size:13px}
+#studio #folders {margin:9px 0}
+#studio .choices {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+#studio .choices button {line-height:1.5;padding:7px 4px}
+#studio .choices small {display:block}
+#studio .pair {display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end;margin:12px 0}
+#studio label {display:grid;gap:4px;color:#c4cfda;font-size:13px}
+#studio summary {color:#a4f5e0;font-size:13px}
+#studio .tip {background:#1b222c;border-radius:9px;padding:12px;overflow-wrap:anywhere}
+#studio #hint {font-size:12px;overflow-wrap:anywhere;color:#aeb9c8;flex:1;min-width:150px}
+#studio #footer {padding-top:12px;border-top:1px solid #343942}
+@media(max-width:640px){#studio .cols {grid-template-columns:1fr;gap:12px}#studio {padding:12px}#studio #files {max-height:152px}}
+</style>
+<form id="studio">
+  <div class="row between">
+    <h2>Splat Studio <span class="muted"> / Colab</span></h2>
+    <span class="chip" id="device"></span>
+  </div>
+  <div class="cols">
+    <section class="col">
+      <div class="tabs">
+        <button type="button" data-source="drive">Google Drive</button>
+        <button type="button" data-source="upload">อัปโหลด</button>
+        <button type="button" data-source="cached" id="cached" hidden>ไฟล์ใน runtime</button>
+        <button type="button" data-source="saved">เปิดงานเดิม</button>
+      </div>
+      <div id="folders" class="row">
+        <button type="button" id="up" aria-label="ขึ้นหนึ่งโฟลเดอร์">↑</button>
+        <span id="path"></span>
+      </div>
+      <input type="search" id="filter" placeholder="ค้นหาในโฟลเดอร์นี้" aria-label="ค้นหาไฟล์">
+      <div id="files"></div>
+      <button type="button" id="forget" hidden>ลบเฉพาะสำเนาใน runtime</button>
+    </section>
+    <section class="col">
+      <div id="settings">
+        <strong>คุณภาพฉาก</strong>
+        <div class="choices">
+          <button type="button" data-preset="quick">พรีวิว<small>1,200 รอบ</small></button>
+          <button type="button" data-preset="balanced">สมดุล<small>5,000 รอบ</small></button>
+          <button type="button" data-preset="quality">ละเอียด<small>16,000 รอบ</small></button>
+          <button type="button" data-preset="route">เส้นทาง X4<small>16,000 รอบต่อช่วง</small></button>
+        </div>
+        <p id="budget" class="muted"></p>
+        <div class="pair" id="range">
+          <label>เริ่มที่ (วินาที)<input id="start" type="number" min="0" step="any" value="0"></label>
+          <label>ความยาว (วินาที)<input id="duration" type="number" min="0" step="any" placeholder="จนจบคลิป"></label>
+        </div>
+        <details id="advanced">
+          <summary>การเลือกเฟรมและความละเอียด</summary>
+          <div class="pair">
+            <label>เฟรมต่อวินาที<select id="fps"><option value="0">อัตโนมัติ</option></select></label>
+            <label>ขนาดภาพฝึก<select id="size"><option value="0">ตามโหมด</option></select></label>
+          </div>
+          <small id="limits"></small>
+        </details>
+        <label class="retain"><input type="checkbox" id="retain"><span>เก็บวิดีโอไว้ทดลองซ้ำใน runtime นี้<br><small id="retain-note">ประหยัดเวลาโอนไฟล์ครั้งถัดไป เก็บได้หนึ่งไฟล์</small></span></label>
+        <p class="muted" style="margin-top:12px">บันทึกงานใหม่ใน My Drive / 3dgs_insta360 / 02 Output</p>
+      </div>
+      <div id="review" class="tip" hidden>
+        <strong>ดูฉากที่สร้างไว้</strong>
+        <p style="margin-top:8px">เลือกงานที่เสร็จแล้วเพื่อหมุนและเดินดูฉากใน Colab โดยไม่ต้องฝึกซ้ำ เปลี่ยนเป็น CPU ก่อนเปิดโน้ตบุ๊กเพื่อประหยัดหน่วย GPU</p>
+        <p class="muted" style="margin-top:10px">รวมงานใน 02 Output และ Splat Studio เลือกเส้นทางแล้วสลับช่วงจากเมนูเหนือฉากได้</p>
+        <p class="muted" style="margin-top:10px">ดูออฟไลน์ด้วย viewer.html สำหรับฉากเดี่ยว หรือดาวน์โหลดโฟลเดอร์เส้นทางแล้วเปิด index.html</p>
+      </div>
+    </section>
+  </div>
+  <div class="row" id="footer">
+    <span id="hint" role="status"></span>
+    <button type="button" id="cancel">ยกเลิก</button>
+    <button type="submit" id="go" disabled>สร้างฉาก 3D</button>
+  </div>
+</form>

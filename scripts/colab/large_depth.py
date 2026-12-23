@@ -3,8 +3,6 @@
 from pathlib import Path
 
 import numpy as np
-import torch
-import torch.nn.functional as F
 from train_data import capture
 
 
@@ -223,6 +221,13 @@ class SparseDepthGuide:
                 self.metadata["depth_quantiles_01_50_99"] = [
                     float(x) for x in np.percentile(depth, [1, 50, 99])
                 ]
+        # The MLX benchmark shares this triangulation. Avoid importing PyTorch
+        # alongside the independently linked OpenMP in macOS PyCOLMAP.
+        if device == "numpy":
+            self.samples = samples
+            return
+        import torch
+
         self.samples = torch.as_tensor(
             samples, device=device or ("cuda" if torch.cuda.is_available() else "cpu")
         )
@@ -236,6 +241,9 @@ class SparseDepthGuide:
         RGB+ED mode. mask is the corresponding photometric crop with positive valid pixels.
         crop_xy is the top-left on the uncropped stage grid, in pixel units.
         """
+        import torch
+        import torch.nn.functional as F
+
         if (
             depth.ndim != 4
             or depth.shape[0] != 1

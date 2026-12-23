@@ -399,5 +399,15 @@ def process(source, work, mode, probe, status, frame_count=None, resolution=None
         subprocessSecondsIncludingOverlap=commands.seconds,
     )
     (work / "timings.json").write_text(json.dumps(timings, indent=2) + "\n")
+    # Final wall and subprocess timings only exist after both parallel readers
+    # finish. Attach them before finish_run verifies and signs off the artifacts.
+    from export_scene import write_metadata
+    from processing_summary import mac_processing, update_viewer
+
+    scene_file = work / "publishing/scene.json"
+    metadata = json.loads(scene_file.read_text())
+    metadata["processing"] = mac_processing(work)
+    write_metadata(metadata, scene_file)
+    update_viewer(work / "publishing/offline.html", metadata["processing"])
     print(json.dumps(timings), flush=True)
     return timings

@@ -17,6 +17,7 @@
           <a href="./#jobs">ฉากของฉัน</a>
           <a id="pipeline-link" href="./pipeline.html">ขั้นตอน</a>
         </nav>
+        <nav id="route-links" aria-label="สลับช่วงและรุ่นของเส้นทาง" hidden></nav>
         <h1 id="scene-title">โมเดล 3 มิติ</h1>
         <span id="status" class="status" role="status" data-state="loading">กำลังโหลด</span>
         <button class="icon-button" popovertarget="scene-info" title="ข้อมูลโมเดล" aria-label="ข้อมูลโมเดล">
@@ -31,8 +32,14 @@
     </header>
 
     <aside id="scene-info" popover aria-labelledby="info-heading">
-      <h2 id="info-heading">ข้อมูลโมเดล</h2>
+      <div class="scene-info-heading">
+        <h2 id="info-heading">ข้อมูลโมเดล</h2>
+        <button class="icon-button" popovertarget="scene-info" popovertargetaction="hide" aria-label="ปิดข้อมูลโมเดล">
+          <svg viewBox="0 0 24 24"><path d="M6 6 18 18M18 6 6 18"/></svg>
+        </button>
+      </div>
       <p class="source"><strong id="video-name">…</strong><small id="video-info">วิดีโอต้นฉบับ</small></p>
+      <section class="processing" id="model-processing" aria-label="จำนวนภาพและเวลาประมวลผล" hidden></section>
       <dl class="stats">
         <div><dt id="frames-label">เฟรมที่จัดตำแหน่งได้</dt><dd id="frames">—</dd></div>
         <div><dt>จุด 3D จาก COLMAP</dt><dd id="points">—</dd></div>
@@ -98,6 +105,9 @@
             <span><kbd>WASD</kbd> เดิน</span>
           </div>
           <label id="texture-option" hidden><input id="view-textures" type="checkbox"> รายละเอียดจากภาพ</label>
+          <label id="clip-option" hidden title="ซ่อนจุดใกล้กล้องที่อาจบังภาพ ปิดเพื่อดูวัตถุระยะใกล้ครบขึ้น">
+            <input id="clip-near" type="checkbox"> ลดฝ้าใกล้กล้อง
+          </label>
           <span id="texture-error" role="status" hidden>โหลดภาพไม่ได้</span>
           <div class="camera-arrows">
             <button id="prev" class="icon-button" title="มุมก่อนหน้า (←)" aria-label="มุมก่อนหน้า" disabled><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>

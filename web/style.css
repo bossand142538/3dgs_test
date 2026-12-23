@@ -1,3 +1,4 @@
+@import "./processing.css";
 :root {
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Sukhumvit Set", "Thonburi", "Segoe UI", sans-serif;
   color: #21211f;
@@ -26,7 +27,7 @@ svg {
 }
 .topbar { background: var(--paper); border-bottom: 1px solid var(--border); }
 .topbar-inner, .brand, .site-nav, .status, .button, .icon-button, .tool, .viewport-chrome,
-.viewport-actions, .model-picker, .timeline-heading, .view-help, #texture-option, .camera-arrows {
+.viewport-actions, .model-picker, .timeline-heading, .view-help, :is(#texture-option, #clip-option), .camera-arrows {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -61,7 +62,15 @@ svg {
 #downloads a::after { content: "↓" / ""; color: var(--muted); font-size: 16px; }
 #downloads #flight::after { content: "↗" / ""; }
 #downloads a:hover { background: #f6f5f2; color: #ba3d13; }
-#scene-info { width: 358px; padding: 20px; overflow-wrap: anywhere; }
+#scene-info { width: 476px; padding: 0 20px 18px; overflow-wrap: anywhere; overflow-y: auto; }
+.scene-info-heading {
+  display: flex; justify-content: space-between; align-items: center;
+  position: sticky; top: 0; background: white; z-index: 2; padding: 13px 0 4px;
+}
+.scene-info-heading .icon-button { width: 30px; height: 30px; margin-right: -4px }
+.scene-info-heading .icon-button svg { width: 16px; height: 16px }
+#scene-info .source { padding-top: 0 }
+#scene-info .stats { border-top: 1px solid var(--border); padding-top: 13px }
 .source { padding: 12px 0; border-bottom: 1px solid var(--border); }
 .source small { display: block; color: var(--muted); }
 .stats { display: grid; gap: 9px; margin-top: 15px; font-size: 13px; }
@@ -70,6 +79,16 @@ svg {
 .stats dd { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 body:has(#embedded-scene) .site-nav { display: none; }
 body:has(#embedded-scene) h1::before { content: none; }
+#route-links:not([hidden]) { display: flex; flex: none; align-items: center; gap: 5px; font-size: 13px; font-weight: 600 }
+#route-links a { display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; padding: 0 9px; min-width: 32px; min-height: 34px; border-radius: 9px; background: #f5f4f0 }
+#route-links a:hover { color: #ac310c; background: #fff0e9 }
+#route-links a[href="detail/viewer.html"], #route-links a[href="../viewer.html"] { background: #e5f2ef; color: #10594e }
+@media (max-width: 680px) {
+  #route-links:not([hidden]) { margin-right: auto; font-size: 12px; gap: 3px }
+  #route-links a { padding: 0 6px; min-width: 28px }
+  #route-links:not([hidden]) + h1 { display: none }
+  #route-links:not([hidden]) ~ #status { max-width: 40px; overflow: hidden }
+}
 
 /* The canvas grows into the space left by the camera strip. */
 .viewer {
@@ -115,20 +134,20 @@ body.viewer-expanded { overflow: hidden; }
 
 .timeline-heading { gap: 12px; margin-bottom: 7px; flex-wrap: wrap; }
 .timeline-heading h2 { font-size: 15px; }
-#shot-number, .view-help, #texture-option, #texture-error { color: var(--muted); font-size: 12px; }
+#shot-number, .view-help, :is(#texture-option, #clip-option), #texture-error { color: var(--muted); font-size: 12px; }
 #shot-number { margin-right: auto; font-variant-numeric: tabular-nums; }
 .view-help { gap: 16px; }
 kbd { font: inherit; color: #484844; background: #ecebe7; padding: 3px 5px; border-radius: 5px; }
-#texture-option { gap: 6px; color: #484844; }
-#view-textures {
+:is(#texture-option, #clip-option) { gap: 6px; color: #484844; }
+:is(#view-textures, #clip-near) {
   appearance: none; width: 32px; height: 18px; border-radius: 20px; background: #a8a8a4; margin: 0;
 }
-#view-textures::before {
+:is(#view-textures, #clip-near)::before {
   content: ""; display: block; width: 14px; height: 14px; margin: 2px;
   background: white; box-shadow: 0 1px 3px #0002; border-radius: 50%;
 }
-#view-textures:checked { background: var(--accent); }
-#view-textures:checked::before { transform: translateX(14px); }
+:is(#view-textures, #clip-near):checked { background: var(--accent); }
+:is(#view-textures, #clip-near):checked::before { transform: translateX(14px); }
 .camera-arrows { gap: 5px; margin-left: 6px; }
 .camera-arrows button { width: 32px; height: 32px; background: var(--paper); border: 1px solid var(--border); border-radius: 50%; }
 .views { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(126px, 1fr); overflow-x: auto; gap: 10px; padding: 4px; margin: 0 -4px; scrollbar-width: thin; }
@@ -146,6 +165,7 @@ kbd { font: inherit; color: #484844; background: #ecebe7; padding: 3px 5px; bord
   .brand span:last-child { display: none; }
 }
 @media (max-width: 600px) {
+  #scene-info { padding-inline: 14px }
   :root { --header: 58px; --gutter: 12px; }
   .topbar-inner { gap: 5px; }
   .site-nav { display: none; }
@@ -160,7 +180,7 @@ kbd { font: inherit; color: #484844; background: #ecebe7; padding: 3px 5px; bord
   .tool svg { width: 17px; }
   .views { grid-auto-columns: minmax(103px, 1fr); }
   .timeline-heading { gap: 5px; margin-bottom: 5px; }
-  #texture-option { font-size: 11px; }
+  :is(#texture-option, #clip-option) { font-size: 11px; }
   .camera-arrows { margin-left: 2px; }
   .camera-arrows button { width: 36px; height: 36px; }
 }

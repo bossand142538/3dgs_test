@@ -1,6 +1,7 @@
 """Keep opaque Gaussian support out of the measured X4 camera path."""
 
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -142,14 +143,17 @@ class Geometry:
         import torch
 
         means = splats["means"]
-        xyz = means.detach().cpu().numpy()
-        # Transfer one scalar per Gaussian for the initial broad-phase filter.
-        maxsig = splats["scales"].detach().max(1).values.exp().cpu().numpy()
-        nearest = self.path_distance(xyz)
-        ix = np.flatnonzero(
-            nearest - self.max_sample_error
-            <= np.maximum(2 * self.near_plane, 2.5 * maxsig)
-        )
+        maximum = splats["scales"].detach().max(1).values.exp()
+        if means.is_cuda and len(means) >= 65_536 and os.getenv("SPLAT_PATH_FILTER") != "cpu":
+            from gpu_train_path import select
+
+            ix = select(self, means.detach(), maximum)
+        else:
+            nearest = self.path_distance(means.detach().cpu().numpy())
+            ix = np.flatnonzero(
+                nearest - self.max_sample_error
+                <= np.maximum(2 * self.near_plane, 2.5 * maximum.cpu().numpy())
+            )
         if not len(ix):
             return ix, np.empty(0, np.float32), np.empty(0, bool)
         index = torch.as_tensor(ix, device=means.device)
@@ -230,7 +234,8 @@ class Geometry:
         if drop.any() and self.support is not None:
             # Preserve close surfaces with actual seed support in this same volume.
             hit = np.flatnonzero(drop)
-            d = self.support.query(xyz[ix[hit]], workers=4)[0]
+            candidates = positions[torch.as_tensor(hit, device=means.device)]
+            d = self.support.query(candidates.cpu().numpy(), workers=4)[0]
             drop[hit[d < self.near_plane]] = False
         return ix, factor, drop
 

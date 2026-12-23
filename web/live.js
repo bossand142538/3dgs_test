@@ -3,7 +3,7 @@ import { BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
-import { fitProjection, trainedProjection } from "./display-sampling.js";
+import { farLimit, fitProjection, trainedProjection } from "./display-sampling.js";
 
 import { cameraTrack } from "./camera-track.js";
 import { attachTrack } from "./track-panel.js";
@@ -180,7 +180,7 @@ function inspectScene({ scene, cloud, renderer, camera, viewport, draw }) {
     cloud.visible = !active;
     if (model) model.visible = spark.visible = Boolean(active);
     camera.near = active ? data.radius * .006 : near;
-    camera.far = active ? Math.max(data.radius * 50, data.farClip || 0) : far;
+    camera.far = active ? farLimit(data) : far;
     camera.updateProjectionMatrix();
     if (active) el("eye").setAttribute("aria-pressed", "true");
     el("track-layer").textContent = active ? "โมเดลที่เผยแพร่" : "จุดจากภาพจริง";

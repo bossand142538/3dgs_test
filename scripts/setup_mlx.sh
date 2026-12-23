@@ -2,6 +2,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+case "${1:-}" in
+    ""|--x4) ;;
+    -h|--help)
+        echo 'Usage: ./scripts/setup_mlx.sh [--x4]'
+        echo 'Use --x4 to also install COLMAP-Metal for dual-lens Insta360 input.'
+        exit 0 ;;
+    *) echo 'Usage: ./scripts/setup_mlx.sh [--x4]' >&2; exit 2 ;;
+esac
+if [[ $# -gt 1 ]]; then
+    echo 'Usage: ./scripts/setup_mlx.sh [--x4]' >&2
+    exit 2
+fi
+
 if ! xcrun metal --version >/dev/null 2>&1; then
   xcodebuild -downloadComponent MetalToolchain
 fi
@@ -47,3 +60,6 @@ uv pip install --no-build-isolation --reinstall --no-deps "./$gsplat_dir"
 uv pip install --reinstall --no-deps "./$spz_dir"
 python -c 'import spz; p = spz.PackOptions(); p.version = 3; p.sh1_bits = p.sh_rest_bits = 8'
 PYTHONPATH="$gsplat_dir/scripts/test" python -c 'import gsplat_core, mlx.core as mx, spz; from train_360_points_multiview_3dgs_mlx import load_sh_checkpoint; print(mx.default_device())'
+if [[ "${1:-}" == "--x4" ]]; then
+  ./scripts/setup_colmap_metal.sh
+fi

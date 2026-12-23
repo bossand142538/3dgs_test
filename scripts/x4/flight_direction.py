@@ -28,13 +28,18 @@ def smooth_aim(scores, angles, step):
     return gaussian_filter1d(phase, 1.4, mode="nearest")
 
 
-def guided_rotations(scene, indices, centers, rotations, times):
+def guided_rotations(scene, indices, centers, rotations, times, *, world_down=None):
     """Keep every pose on the captured route. Resolve the 360 yaw from track coverage."""
-    down = np.mean(rotations[:, :, 1], axis=0)
+    down = (np.mean(rotations[:, :, 1], axis=0) if world_down is None
+            else np.array(world_down, dtype=float))
     if np.linalg.norm(down) < 0.65 or len(indices) < 6:
         return rotations, None
     down /= np.linalg.norm(down)
     right = np.cross(down, rotations[0, :, 2])
+    if world_down is not None and np.linalg.norm(right) < 0.7:
+        # A hand-held X4 may face the ground when recording begins.
+        candidates = np.cross(down, rotations[:, :, 2])
+        right = candidates[np.linalg.norm(candidates, axis=1).argmax()]
     if np.linalg.norm(right) < 0.7:
         return rotations, None
     right /= np.linalg.norm(right)
@@ -68,11 +73,12 @@ def guided_rotations(scene, indices, centers, rotations, times):
     if len(supported) < 0.6 * len(indices):
         return rotations, None
     scores = gaussian_filter1d(np.stack(scores), 1.6, axis=0)
-    energy = scores + 0.20 * (motion @ directions.T) + 0.12 * (rotations[:, :, 2] @ directions.T)
+    moving = 0.20 if world_down is None else 0.38
+    energy = scores + moving * (motion @ directions.T) + 0.12 * (rotations[:, :, 2] @ directions.T)
     yaw = smooth_aim(energy, angles, np.diff(times))
     front = np.cos(yaw[:, None]) * forward + np.sin(yaw[:, None]) * right
     # Center the horizontal band of well-constrained geometry in the wide frame.
-    pitch = np.deg2rad(7.0)
+    pitch = np.deg2rad(7.0 if world_down is None else 2.0)
     look = np.cos(pitch) * front + np.sin(pitch) * down
     x = np.cross(down, front)
     aimed = np.stack([x, np.cross(look, x), look], axis=-1)
@@ -82,7 +88,9 @@ def guided_rotations(scene, indices, centers, rotations, times):
         return float(np.mean(scores[np.arange(len(indices)), selection]))
 
     before, after = score(rotations[:, :, 2]), score(look)
-    if after < before + 0.04:
+    # With a reliable accelerometer reading, stabilise roll and pitch even
+    # when the optical yaw already points at a well-observed part of the scene.
+    if after < before + (0.04 if world_down is None else -0.05):
         return rotations, None
     return aimed, dict(
         method="automatic multiview coverage",

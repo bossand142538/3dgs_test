@@ -7,11 +7,21 @@ import numpy as np
 FAR_CLIP = 1600.0
 
 
-def render_full(model, proxy, view, k, width, height, tile, degree, *, preblur=0.3):
+def render_full(model, proxy, view, k, width, height, tile, degree, *, preblur=0.3,
+                near_plane=0.01, far_plane=FAR_CLIP, clip_xy=None):
     return training_render(
         model, proxy, view, k, width, height, tile, degree, (0, 0, width, height),
-        preblur=preblur,
+        preblur=preblur, near_plane=near_plane, far_plane=far_plane, clip_xy=clip_xy,
     )
+
+
+def frustum_radii(xy, radii, width, height, clip_xy):
+    """Reject out-of-frustum centres in NDC as in Spark's clipXY test."""
+    import mlx.core as mx
+
+    half_size = mx.array([0.5 * width, 0.5 * height], dtype=mx.float32)
+    keep = mx.all(mx.abs(xy - half_size) <= clip_xy * half_size, axis=-1, keepdims=True)
+    return mx.where(keep, radii, mx.zeros_like(radii))
 
 
 def display_variance(intrinsic, settings):
@@ -105,7 +115,8 @@ def crop_training(source):
 
 
 def training_render(
-    model, proxy, view, k, width, height, tile, degree, active, with_depth=False, *, preblur=0.3
+    model, proxy, view, k, width, height, tile, degree, active, with_depth=False, *,
+    preblur=0.3, near_plane=0.01, expected_depth=False, far_plane=FAR_CLIP, clip_xy=None,
 ):
     """Project at full FOV, then clip rasterization to fully relevant tiles.
 
@@ -130,12 +141,16 @@ def training_render(
         image_width=width,
         image_height=height,
         eps2d=0.3,
-        near_plane=0.01,
-        far_plane=FAR_CLIP,
+        near_plane=near_plane,
+        far_plane=far_plane,
         radius_clip=0.0,
         calc_compensations=False,
         camera_model=0,
     )
+    if clip_xy is not None:
+        projected["radii"] = frustum_radii(
+            projected["means2d"], projected["radii"], width, height, clip_xy
+        )
     xy = projected["means2d"] - mx.array([left, top], dtype=mx.float32)
     w, h = right - left, bottom - top
     grid = dict(I=1, tile_width=(w + tile - 1) // tile, tile_height=(h + tile - 1) // tile)
@@ -145,8 +160,9 @@ def training_render(
     colors = renderer.sh_colors_for_camera(model, view, degree)
     background = mx.full((1, 3), 0.025)
     if with_depth:
-        inv = 1 / mx.maximum(projected["depths"], 0.25)
-        colors = mx.concatenate([colors, inv[..., None]], axis=-1)
+        # The route benchmark supervises camera-z in the same units as COLMAP.
+        depth = projected["depths"] if expected_depth else 1 / mx.maximum(projected["depths"], 0.25)
+        colors = mx.concatenate([colors, depth[..., None]], axis=-1)
         background = mx.array([[0.025, 0.025, 0.025, 0.0]])
     output = renderer.rasterize_to_pixels_3dgs_forward(
         dict(
@@ -167,5 +183,9 @@ def training_render(
                   flatten_ids=ids)
     if with_depth:
         alpha = output["render_alphas"][..., 0]
-        result["inverse"] = pixels[..., 3] / mx.maximum(alpha, 1e-3)
+        if expected_depth:
+            result["alpha"] = alpha
+            result["expected_depth"] = pixels[..., 3] / mx.maximum(alpha, 1e-10)
+        else:
+            result["inverse"] = pixels[..., 3] / mx.maximum(alpha, 1e-3)
     return result

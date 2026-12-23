@@ -288,14 +288,19 @@ def build(work, merged, out, template=None, lod_tool=None, stream_cache=False):
     )
 
 
-def make_handler(directory):
+def make_handler(directory, *, files=None, home=SHELL):
+    """Serve only allowlisted viewer assets, with a query fallback for Colab proxies."""
     root = Path(directory).resolve()
+    if files is None:
+        files = {SHELL: "text/html; charset=utf-8", PACK: "application/zip"}
+    routes = {"/" + name: name for name in files}
+    routes["/"] = home
 
     class Handler(BaseHTTPRequestHandler):
         def serve(self, head):
             parsed = urlsplit(self.path)
-            name = {"/": SHELL, "/" + SHELL: SHELL, "/" + PACK: PACK}.get(parsed.path)
-            if not name or not (root / name).is_file():
+            name = routes.get(parsed.path)
+            if name not in files or (root / name).is_symlink() or not (root / name).is_file():
                 self.send_error(404)
                 return
             with (root / name).open("rb") as stream:
@@ -324,10 +329,8 @@ def make_handler(directory):
                     self.end_headers()
                     return
                 self.send_response(206 if span else 200)
-                self.send_header(
-                    "Content-Type",
-                    "text/html; charset=utf-8" if name == SHELL else "application/zip",
-                )
+                self.send_header("Content-Type", files[name])
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Content-Length", str(end - start + 1))
                 self.send_header("Accept-Ranges", "bytes")
                 if span:

@@ -14,6 +14,88 @@ METHODS = {"fused": masked_ssim_cuda, "conv": masked_ssim_conv}
 MODES = ("partial", "edge", "empty", "tiny", "all", "bright")
 
 
+def studio_reference(device, report, half=True):
+    """Check the actual training gradient on odd-sized inputs before trusting CUDA pooling."""
+    from gpu_train_bench import finite_difference, loss_grad, parity
+
+    generator = torch.Generator(device="cpu").manual_seed(1451)
+    shape = (1, 93, 107)
+    target = torch.rand((*shape, 3), generator=generator)
+    mask = (torch.rand((*shape, 1), generator=generator) > 0.1).float()
+    mask[:, :, : shape[2] // 3] = 0
+    pred = (0.97 * target.roll(2, 2) + 0.01).requires_grad_(True)
+    baseline = loss_grad(masked_ssim, pred, target, mask, half)
+    p = pred.detach().to(device).requires_grad_(True)
+    t, m = target.to(device), mask.to(device)
+    checks = report["ssim_reference_checks"] = {}
+    for key, fn in (("legacy", masked_ssim), ("nchw", masked_ssim_reference)):
+        value = loss_grad(fn, p, t, m, half)
+        checks[key] = {
+            "vs_cpu": parity(baseline, value, m),
+            "finite_difference": finite_difference(pred, target, mask, half, value[1]),
+        }
+
+    def passed(key):
+        return all(v["passed"] for v in checks[key].values())
+
+    if not passed("legacy") and passed("nchw"):
+        report["ssim_reference"] = "nchw"
+        return masked_ssim_reference
+    report["ssim_reference"] = "legacy"
+    return masked_ssim
+
+
+def studio_loss(target, mask, report, half=True):
+    """Test this clip's actual resolution, masks, loss and gradient before switching."""
+    from functools import partial
+
+    from gpu_train_bench import loss_grad, parity, timings
+
+    report["ssim_half_size"] = half
+    report["ssim"] = "torch"
+    if not target.is_cuda:
+        return masked_ssim
+    objective = studio_reference(target.device, report, half)
+    if objective is masked_ssim_reference:
+        report["ssim"] = "torch_nchw"
+    try:
+        # A deterministic, slightly misplaced prediction leaves the training RNG intact.
+        pred = (0.97 * target.roll(2, 2) + 0.01).detach().requires_grad_(True)
+        edge = mask.clone()
+        edge[:, :, : target.shape[2] // 3] = 0
+        tiny = torch.zeros_like(mask)
+        tiny[:, target.shape[1] // 2, target.shape[2] // 2] = 1
+        candidates = dict(METHODS)
+        checks = report["ssim_checks"] = {name: {} for name in candidates}
+        for case, valid in (("target", mask), ("edge", edge), ("tiny", tiny)):
+            reference = loss_grad(objective, pred, target, valid, half)
+            for name, fn in list(candidates.items()):
+                try:
+                    value = parity(
+                        reference, loss_grad(fn, pred, target, valid, half), valid
+                    )
+                except (ImportError, OSError, RuntimeError) as exc:
+                    value = {"passed": False, "reason": str(exc)[:400]}
+                checks[name][case] = value
+                if not value["passed"]:
+                    del candidates[name]
+        if candidates:
+            methods = {"torch": objective, **candidates}
+            calls = {
+                name: partial(loss_grad, fn, pred, target, mask, half)
+                for name, fn in methods.items()
+            }
+            ms, _ = timings(calls, repeats=4)
+            report["ssim_loss_gradient_ms"] = ms
+            best = min(ms, key=ms.get)
+            if ms[best] > 0 and ms["torch"] >= 1.10 * ms[best]:
+                report["ssim"] = best
+                return methods[best]
+    except (OSError, RuntimeError, ValueError) as exc:
+        report["ssim_probe_error"] = str(exc)[:400]
+    return objective
+
+
 def fingerprint():
     return {
         "version": 2,
@@ -110,24 +192,25 @@ class GPUFirstTargets(Targets):
     """Keep as many decoded uint8 targets on GPU as fit after reserving space for splat growth."""
 
     def __init__(self, data, views, size, digest, cap):
-        super().__init__(data, views, size, digest)
+        super().__init__(data, views, size, digest, accelerate=True)
         self.fast = None
         self.slot_for = []
         self.pending = {}
         self.slots = []
         if self.storage.is_cuda:
             return
-        pixels = size * size * 4
+        _, height, width, _ = self.storage.shape
+        pixels = height * width * 4
         free, total = torch.cuda.mem_get_info()
         # Adam/gradients, densification's temporary old+new tensors, tiled rasterizer and SSIM.
         reserve = max(
-            int(total * 0.32), int(cap * 1900 + 2.0 * 1024**3 + size * size * 256)
+            int(total * 0.32), int(cap * 1900 + 2.0 * 1024**3 + height * width * 256)
         )
         count = max(0, min(len(views), (free - reserve) // pixels))
         if count:
             try:
                 candidate = torch.empty(
-                    (count, size, size, 4), device="cuda", dtype=torch.uint8
+                    (count, height, width, 4), device="cuda", dtype=torch.uint8
                 )
             except torch.cuda.OutOfMemoryError:
                 count = 0
@@ -162,10 +245,10 @@ class GPUFirstTargets(Targets):
                 self.slots.append(
                     {
                         "host": torch.empty(
-                            (size, size, 4), dtype=torch.uint8, pin_memory=True
+                            (height, width, 4), dtype=torch.uint8, pin_memory=True
                         ),
                         "gpu": torch.empty(
-                            (size, size, 4), device="cuda", dtype=torch.uint8
+                            (height, width, 4), device="cuda", dtype=torch.uint8
                         ),
                         "copy_done": torch.cuda.Event(),
                         "consumed": torch.cuda.Event(),

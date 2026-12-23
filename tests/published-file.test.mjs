@@ -1,11 +1,57 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { publishedFile } from "../web/published-file.js";
+import { publishedFile, publishedRoute, routesAvailable } from "../web/published-file.js";
+
+test("route library publishes only offline viewers and seekable movies, without Studio API access", async t => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "route-test-")));
+  const routes = path.join(root, "output", "routes");
+  const base = "043/sections/001/";
+  const server = createServer(async (req, res) => {
+    try {
+      await publishedRoute(req, res, root, req.url.slice(1));
+    } catch (e) {
+      res.writeHead(e.status || (e.code === "ENOENT" ? 404 : 500));
+      res.end();
+    }
+  });
+  t.after(async () => {
+    server.close();
+    await rm(root, {recursive: true, force: true});
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = "http://127.0.0.1:" + server.address().port + "/";
+  assert.equal(await routesAvailable(root), false);
+  await mkdir(path.join(routes, base, "detail"), {recursive: true});
+  for (const asset of ["index.html", "comparison.html", "043/index.html", base + "viewer.html", base + "detail/viewer.html"]) {
+    await writeFile(path.join(routes, asset), asset);
+    const response = await fetch(url + asset);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-security-policy"), /sandbox allow-scripts/);
+    assert.doesNotMatch(response.headers.get("content-security-policy"), /allow-same-origin/);
+    assert.equal(await response.text(), asset);
+  }
+  assert.equal(await routesAvailable(root), true);
+  await writeFile(path.join(routes, "043/preview.mp4"), "abcdef");
+  assert.equal((await fetch(url + "043/preview.mp4", {method: "HEAD"})).headers.get("content-length"), "6");
+  const movie = await fetch(url + "043/preview.mp4", {headers: {Range: "bytes=1-3"}});
+  assert.equal(movie.status, 206);
+  assert.equal(await movie.text(), "bcd");
+  await writeFile(path.join(routes, "043/library.json"), "private");
+  await symlink(path.join(routes, "043"), path.join(routes, "166"));
+  await symlink(path.join(routes, "043/library.json"), path.join(routes, "043/sections/001/preview.mp4"));
+  await symlink(path.join(routes, "043/library.json"), path.join(routes, "043/sections/001/index.html"));
+  await rm(path.join(routes, "comparison.html"));
+  await symlink(path.join(routes, "043/library.json"), path.join(routes, "comparison.html"));
+  for (const asset of ["043/library.json", "166/index.html", "043/%2findex.html", "comparison.html",
+    base + "preview.mp4", base + "index.html", "043//index.html"]) {
+    assert.equal((await fetch(url + asset)).status, 404, asset);
+  }
+});
 
 function fingerprint(data) {
   return {bytes: data.length, sha256: createHash("sha256").update(data).digest("hex")};

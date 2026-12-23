@@ -273,6 +273,14 @@ def audit_global(path):
     """Classify native FullReports by their originating source; missing reports stay unverified."""
     stages = {s: [] for s in _SOURCES.values()}
     fallback = []
+    seconds = {}
+    phase_names = {
+        "Rotation averaging": "pose_rotation",
+        "Track establishment": "pose_tracks",
+        "Global positioning": "pose_position",
+        "Iterative bundle adjustment": "pose_adjustment",
+        "Iterative retriangulation and refinement": "pose_retriangulation",
+    }
     stage, buf = None, []
 
     def finish():
@@ -281,6 +289,10 @@ def audit_global(path):
 
     with Path(path).open(errors="replace") as f:
         for line in f:
+            phase = re.search(r"global_mapper\.cc:\d+\] ([a-zA-Z ]+) done in ([\d.]+) seconds", line)
+            if phase and phase[1] in phase_names:
+                key = phase_names[phase[1]]
+                seconds[key] = seconds.get(key, 0.0) + float(phase[2])
             header = _NATIVE.match(line)
             if header:
                 finish()
@@ -296,7 +308,7 @@ def audit_global(path):
                     line[line.index("Solver Summary (v ") :] if not buf else line
                 )
     finish()
-    result = {"native_fallback_messages": fallback}
+    result = {"native_fallback_messages": fallback, "stage_seconds": seconds}
     for stage, entries in stages.items():
         counts = {
             backend: sum(x["backend"] == backend for x in entries)

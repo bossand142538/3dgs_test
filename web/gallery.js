@@ -1,3 +1,5 @@
+import { elapsedText, renderProcessing } from "./processing.js";
+
 const el = id => document.getElementById(id);
 const labels = {
   stopping: "กำลังหยุด", stopped: "หยุดแล้ว", queued: "รอประมวลผล", inspect: "กำลังตรวจวิดีโอ",
@@ -15,6 +17,7 @@ const manage = el("manage");
 const cards = new Map();
 let jobs = [];
 let managedId;
+let processingSignature;
 let connected = false;
 
 function destination(job, shot) {
@@ -81,7 +84,9 @@ function makeCard(job) {
   more.onclick = () => {
     managedId = job.id;
     renderDetails();
+    el("extra-info").open = el("job-processing").hidden;
     manage.showModal();
+    manage.scrollTop = 0;
   };
   const poster = card.querySelector(".poster");
   poster.onerror = () => poster.removeAttribute("src");
@@ -108,6 +113,14 @@ function updateCard(card, job) {
   link.setAttribute("aria-label", label + " " + job.name);
   card.querySelector(".open-label").textContent = label;
   const detail = card.querySelector(".detail");
+  const summary = card.querySelector(".run-summary");
+  const images = job.processing?.counts?.trainViews;
+  const duration = elapsedText(job.processing?.elapsedSeconds ?? job.timings?.totalSeconds);
+  summary.textContent = [
+    Number.isSafeInteger(images) && `เทรน ${images.toLocaleString("th-TH")} ภาพ`,
+    duration && `ใช้เวลา ${duration}`,
+  ].filter(Boolean).join(" · ");
+  summary.hidden = !done || !summary.textContent;
   detail.textContent = job.error || job.detail || "";
   detail.hidden = !detail.textContent;
   const caption = card.querySelector(".caption");
@@ -122,19 +135,18 @@ function updateCard(card, job) {
   }
 }
 
-function elapsed(seconds) {
-  if (!Number.isFinite(seconds)) return "";
-  const rounded = Math.round(seconds);
-  const minutes = Math.floor(rounded / 60);
-  return (minutes ? `${minutes} นาที ` : "") + `${rounded % 60} วินาที`;
-}
-
 function renderDetails() {
   const job = jobs.find(item => item.id === managedId);
   if (!job) return manage.close();
   el("scene-name").textContent = job.name;
   const sampling = /\.insv$/i.test(job.name) ? "จังหวะ" : "เฟรม";
   const auto = job.automatic;
+  const panel = el("job-processing");
+  const signature = job.id + JSON.stringify(job.processing);
+  if (processingSignature !== signature) {
+    processingSignature = signature;
+    renderProcessing(panel, job.processing, /\.insv$/i.test(job.name) ? "x4" : "perspective");
+  }
   const { revisits, local, resection, unchanged, recovered, lensTracks, motionSampling, edgeMasks } = auto?.cameraReview || {};
   const percent = value => (100 * value).toFixed(1) + "%";
   const entries = [
@@ -146,7 +158,7 @@ function renderDetails() {
     [job.adaptiveSampling ? "ความถี่เริ่มต้น" : "ความถี่ที่ขอ", job.frameRate && `${job.frameRate} ${sampling}/วินาที`],
     ["คนที่ขอบภาพ", edgeMasks && `ตรวจซ้ำ ${edgeMasks.checked} ภาพ · เพิ่มหน้ากากตอนวัดความลึกและเทรน ${edgeMasks.extended} ภาพ`],
     ["เพิ่มภาพช่วงเคลื่อนเร็ว", motionSampling && `${motionSampling.initial} → ${motionSampling.selected} เฟรม จากการอ่านที่ ${motionSampling.rate} เฟรม/วินาที`],
-    ["จำนวนภาพ", job.frameCount && `${job.frameCount} ${sampling}`],
+    ["จำนวนภาพที่ขอ", job.frameCount && `${job.frameCount} ${sampling}`],
     [/\.insv$/i.test(job.name) ? "ความละเอียดต่อมุม" : "ด้านยาวที่ขอ", job.resolution && `${job.resolution} px`],
     ["เทรนจริง", auto?.grid && `${auto.grid.join(" × ")} px${/\.insv$/i.test(job.name) ? " ต่อมุม" : ""}`],
     ["ตรวจเวลาตรงกับต้นฉบับ", auto?.verifiedViews > 0 && `${auto.verifiedViews.toLocaleString("th-TH")} ภาพ`],
@@ -155,7 +167,7 @@ function renderDetails() {
     ["สีตามมุมมองใน SPZ", auto?.shBits && `${auto.shBits} บิตต่อสัมประสิทธิ์ ตรวจเทียบกับโมเดลแล้ว`],
     ["โค้ดเมื่อเริ่มและจบ", auto && (auto.codeStable ? "ตรงกัน" : "ตรวจสอบรายงาน")],
     ["รุ่นโค้ดเมื่อเริ่ม", auto?.revision],
-    ["จัดตำแหน่งกล้อง", auto && job.timings && `${job.timings.registered} จาก ${job.timings.sampled} ${sampling}`],
+    ["จัดตำแหน่งกล้อง", panel.hidden && auto && job.timings && `${job.timings.registered} จาก ${job.timings.sampled} ${sampling}`],
     ["ความสอดคล้องเมื่อกลับมาถ่ายซ้ำ", revisits && `${percent(revisits.before)} → ${percent(revisits.after)} จาก ${revisits.pairs} คู่ภาพทดสอบ`],
     ["ความสอดคล้องของภาพใกล้กัน", local && `${percent(local.before)} → ${percent(local.after)} จาก ${local.pairs} คู่ภาพทดสอบ`],
     ["ตรวจตำแหน่งกล้องซ้ำ", resection && `ทวน ${resection.pairs} คู่ภาพ ใช้ตำแหน่งกล้องที่วัดได้ ${resection.anchors} ตำแหน่งเป็นจุดอ้างอิง`],
@@ -176,11 +188,11 @@ function renderDetails() {
     ["เก็บพิกเซลที่กรอบเดิมบัง", auto?.measuredPixels > 0 && `${auto.measuredPixels.toLocaleString("th-TH")} พิกเซล รวมมุมซ้อน`],
     ["ท้องฟ้าระยะไกล", auto?.sky > 0 && `${auto.sky.toLocaleString("th-TH")} จุดตั้งต้น`],
     ["จับคู่ฉากไกล", auto?.distant > 0 && `${auto.distant.toLocaleString("th-TH")} จุดตั้งต้น`],
-    ["เตรียมภาพและความลึก", elapsed(job.timings?.prepareSeconds)],
-    ["เทรนโมเดล", elapsed(job.timings?.trainingSeconds)],
-    ["ปรับผิวและตรวจผล", elapsed(job.timings?.refinementAndEvaluationSeconds)],
-    ["ส่งออก", elapsed(job.timings?.exportSeconds)],
-    ["เวลารวม", elapsed(job.timings?.totalSeconds)],
+    ["เตรียมภาพและความลึก", panel.hidden && elapsedText(job.timings?.prepareSeconds)],
+    ["เทรนโมเดล", panel.hidden && elapsedText(job.timings?.trainingSeconds)],
+    ["ปรับผิวและตรวจผล", panel.hidden && elapsedText(job.timings?.refinementAndEvaluationSeconds)],
+    ["ส่งออก", panel.hidden && elapsedText(job.timings?.exportSeconds)],
+    ["เวลารวม", panel.hidden && elapsedText(job.timings?.totalSeconds)],
   ];
   el("metadata").replaceChildren();
   for (const [name, value] of entries) {
@@ -217,7 +229,7 @@ function renderDetails() {
   remove.hidden = job.stage === "stopping";
   remove.textContent = canDelete ? "ลบฉาก" : "หยุดงาน";
   remove.onclick = async () => {
-    const prompt = canDelete ? `ลบ “${job.name}” ถาวรหรือไม่? โมเดล สำเนาวิดีโอ และไฟล์ประมวลผลของงานนี้จะถูกลบ`
+    const prompt = canDelete ? `ลบ “${job.name}” ถาวรหรือไม่? โมเดลและไฟล์ในโฟลเดอร์งานจะถูกลบ ต้นฉบับภายนอกจะยังอยู่`
       : `หยุดประมวลผล “${job.name}” หรือไม่?`;
     if (!window.confirm(prompt)) return;
     remove.disabled = true;
@@ -299,6 +311,7 @@ async function refresh() {
     if (!res.ok) throw new Error();
     const next = await res.json();
     if (current !== request) return;
+    el("routes").hidden = res.headers.get("X-Studio-Routes") !== "1";
     const data = JSON.stringify(next);
     if (!connected || data !== signature) {
       connected = true;
@@ -311,6 +324,7 @@ async function refresh() {
     if (current !== request) return;
     if (status.dataset.state === "offline") return;
     connected = false;
+    el("routes").hidden = true;
     status.dataset.state = "offline";
     status.textContent = "ขาดการเชื่อมต่อ";
     arrange();

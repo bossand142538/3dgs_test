@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, readFile, lstat, realpath, rm, rename } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createServer } from "node:http";
+import { registerVideo, selectedVideo, linkVideo, previewVideo } from "../web/local-video.js";
+
+test("local video references survive job deletion and detect moved sources", async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), "studio-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const jobs = path.join(dir, "jobs");
+  const folder = path.join(jobs, "job");
+  await mkdir(path.join(folder, "source"), { recursive: true });
+  const file = path.join(dir, "ต้น ฉบับ.mp4");
+  await writeFile(file, "0123456789");
+  const selection = await registerVideo(file, jobs);
+  assert.equal(selection.source, undefined);
+  await assert.rejects(selectedVideo(file));
+  const video = await selectedVideo(selection.token);
+  await linkVideo(video, folder);
+  const link = path.join(folder, "source", selection.name);
+  assert.ok((await lstat(link)).isSymbolicLink());
+  assert.equal(await realpath(link), await realpath(file));
+  const server = createServer((req, res) => previewVideo(req, res, selection.token));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/`, { headers: { Range: "bytes=2-5" } });
+  assert.equal(response.status, 206);
+  assert.equal(await response.text(), "2345");
+  await rm(folder, { recursive: true });
+  assert.equal(await readFile(file, "utf8"), "0123456789");
+  await rename(file, path.join(jobs, "old.mp4"));
+  await assert.rejects(selectedVideo(selection.token));
+  await assert.rejects(registerVideo(path.join(jobs, "old.mp4"), jobs));
+});
+
+import { matchDrop } from "../web/local-video.js";
+import { videoSample } from "../web/video-sample.js";
+import { symlink } from "node:fs/promises";
+
+test("drops match local inputs only and reject changed data or paths outside input_data", async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), "studio-drop-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const jobs = path.join(dir, "jobs");
+  const inputs = path.join(dir, "input_data");
+  await mkdir(jobs);
+  await mkdir(inputs);
+  const name = "ทดสอบ 1.MOV";
+  const data = Buffer.alloc(500000, 7);
+  const sample = await videoSample(data.length, (start, n) => data.subarray(start, start + n));
+  const drop = file => matchDrop(inputs, jobs, file, data.length, sample);
+  await writeFile(path.join(inputs, name), data);
+  assert.equal((await drop(name)).name, name);
+  await writeFile(path.join(dir, name), data);
+  await symlink(path.join(dir, name), path.join(inputs, "outside.mov"));
+  await assert.rejects(drop("outside.mov"));
+  await assert.rejects(drop("../" + name));
+  data[250000]++;
+  await writeFile(path.join(inputs, name), data);
+  await assert.rejects(drop(name));
+});

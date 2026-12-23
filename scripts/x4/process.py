@@ -2,8 +2,8 @@
 
 import json
 import os
-import struct
 import sqlite3
+import struct
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -99,8 +99,8 @@ def decode_pairs(source, raw_dir, frame_filter, limit, run, *, hardware=None):
 
 def masked_rig_features(work, run, sampled):
     """Extract in parallel with person detection. Only masked descriptors can reach the matcher."""
-    from scene_pipeline import mask_people
     from masked_features import apply_masks
+    from scene_pipeline import mask_people
 
     sfm = work / "sfm"
     database = sfm / "features.db"
@@ -153,7 +153,8 @@ def masked_rig_features(work, run, sampled):
             (work / "filtered-features.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 
-def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
+def prepare_features(source, work, mode, probe, run, frame_count=None, frame_rate=None):
+    """Decode, select and mask the same paired exposures for all pose solvers."""
     streams = probe["streams"]
     verify_lenses(streams)
     try:
@@ -182,9 +183,6 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
     for name in ["raw/a", "raw/b", "sfm/sparse", "logs"]:
         (work / name).mkdir(parents=True, exist_ok=True)
 
-    def script(name, *args, log=None):
-        run(log or name + ".log", sys.executable, "-u", CODE / (name + ".py"), *args)
-
     with TemporaryDirectory(dir=work, prefix="capture-") as temp:
         raw_dir = Path(temp)
         hardware = decode_pairs(source, raw_dir, frame_filter, limit, run)
@@ -198,16 +196,27 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
             hardware=hardware,
         )
     verify_frames(work / "raw")
-    script("prepare_sfm", work)
-    script("set_rig", work, source)
+    run.script("prepare_sfm", work)
+    run.script("set_rig", work, source)
     masked_rig_features(work, run, sampled)
+    return sampled, fps
+
+
+def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
+    from x4.pose_solver import METHODS, map_studio
+
+    method = os.environ.get("SPLAT_X4_MAPPER", "incremental")
+    if method not in METHODS:
+        raise ValueError(f"SPLAT_X4_MAPPER must be one of {METHODS}")
+    sampled, fps = prepare_features(source, work, mode, probe, run, frame_count, frame_rate)
+
     sfm = work / "sfm"
     # Fine modes validate physical lens parameters before making any
     # virtual views. Fast modes can overlap fixed factory maps with SfM.
     check_lenses = mode in {"detail", "ultra"} and sampled >= 15
 
     def project():
-        script("project_views", "both", work, log="project-images.log")
+        run.script("project_views", "both", work, log="project-images.log")
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         projection = None if check_lenses else pool.submit(project)
@@ -216,7 +225,17 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
         start = perf_counter()
         optimize(sfm)
         run.seconds["rig-retrieval"] = round(perf_counter() - start, 3)
-        run("mapping.log", "bash", CODE / "map_rig.sh", work)
+        if method == "incremental":
+            run("mapping.log", "bash", CODE / "map_rig.sh", work)
+        else:
+            run("mapping.log", "bash", CODE / "map_rig.sh", work, "--match-only")
+            binary = Path(
+                os.environ.get(
+                    "SCENE_COLMAP_METAL",
+                    REPO / ".tools/colmap-metal-deps/build/src/colmap/exe/colmap",
+                )
+            )
+            run.seconds.update(map_studio(binary, sfm, method, sampled))
         if projection is not None:
             projection.result()
     models = [
@@ -245,7 +264,7 @@ def prepare(source, work, mode, probe, run, frame_count=None, frame_rate=None):
         if im.name.startswith("a/")
     )
     (work / "captures.json").write_text(json.dumps(captures))
-    script("project_views", "model", work, log="project-model.log")
+    run.script("project_views", "model", work, log="project-model.log")
     return raw, sampled, fps
 
 

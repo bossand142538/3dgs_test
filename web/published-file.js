@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { open, readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 
@@ -69,9 +70,47 @@ export async function publishedFile(req, res, folder, asset, type, options = {})
   if (record && !expected) throw Object.assign(new Error("ไม่พบไฟล์ในรายการส่งออก"), {status: 404});
   const file = path.join(folder, directory, asset);
   const handle = await open(file, "r");
+  return streamFile(req, res, handle, type, options, record && expected);
+}
+
+// Only the public pages produced by route_collect, never the source INSVs,
+// training manifests or the rest of output/. Resolve every parent as well.
+const routePath = /^(?:index\.html|comparison\.html|[A-Za-z0-9_-]+\/(?:index\.html|preview\.mp4|sections\/\d{3,6}(?:[-_][A-Za-z0-9]+)*\/(?:detail\/)?viewer\.html))$/;
+async function routeFile(root, asset) {
+  if (routePath.test(asset)) {
+    const file = path.join(root, "output", "routes", asset);
+    if (await realpath(file) === file && (await stat(file)).isFile()) return file;
+  }
+  throw Object.assign(new Error("ไม่พบไฟล์เส้นทาง"), {status: 404});
+}
+
+export async function routesAvailable(root) {
+  return routeFile(root, "index.html").then(() => true, () => false);
+}
+
+export async function publishedRoute(req, res, root, asset) {
+  const file = await routeFile(root, asset);
+  const video = file.endsWith(".mp4");
+  if (!video) {
+    // Keep even an imported HTML viewer in its own opaque origin, isolated
+    // from Studio jobs. The standalone viewer starts a local blob worker.
+    res.setHeader("Content-Security-Policy", [
+      "sandbox allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox",
+      "default-src 'none'", "style-src 'unsafe-inline'",
+      "script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:", "worker-src blob:",
+      "img-src data: blob:", "connect-src data: blob:", "media-src 'self' blob: data:",
+      "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'",
+    ].join("; "));
+    res.setHeader("Referrer-Policy", "no-referrer");
+  }
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  return streamFile(req, res, handle, video ? "video/mp4" : "text/html; charset=utf-8", {});
+}
+
+async function streamFile(req, res, handle, type, options, expected) {
   try {
     const info = await handle.stat();
-    if (record) await checkContents(handle, info, expected);
+    if (expected) await checkContents(handle, info, expected);
     const headers = {
       "Content-Type": type, "Content-Length": info.size,
       "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-cache",

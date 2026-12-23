@@ -1,0 +1,5633 @@
+{
+  "schema": 1,
+  "partial": false,
+  "routes": [
+    {
+      "clip": "043",
+      "complete": true,
+      "source": {
+        "input_bytes": 21966277956,
+        "duration_seconds": 1283.915967,
+        "native_lens_width": 2880,
+        "native_frame_count": 38479,
+        "fps": 2,
+        "count": 17,
+        "cached": true,
+        "padding": 12
+      },
+      "summary": {
+        "registered_captures": 2568,
+        "expected_captures": 2568,
+        "missing_indices": [],
+        "stage_seconds": {
+          "load_prepared": 1267.218,
+          "load": 903.778,
+          "train": 4191.447,
+          "evaluate": 31.903,
+          "export": 11.17,
+          "render": 268.003,
+          "process_overhead": 57.174,
+          "save_model": 79.455,
+          "viewer": 84.077,
+          "save_viewer": 22.648,
+          "reframe": 515.953,
+          "save_reframe": 12.112,
+          "assemble_video": 3.54
+        },
+        "metrics": {
+          "final_psnr": 21.49567104,
+          "final_ssim": 0.59233025
+        },
+        "train_views": 30780,
+        "total_views": 33360,
+        "withheld_views": 2580,
+        "scored_views": 1360,
+        "gaussian_count": 16532870,
+        "active_seconds": 7448.533,
+        "wall_seconds": 14239.956,
+        "input_seconds": 1729.139,
+        "run_seconds": 14035.583,
+        "setup_seconds": 63.532,
+        "distinct": {
+          "captures": 2568,
+          "train_views": 23700,
+          "withheld_views": 1980,
+          "scored_views": 1192
+        },
+        "archive": {
+          "sections": 17,
+          "scored_views": 1360,
+          "metrics": {
+            "final_psnr": 22.49981982,
+            "final_ssim": 0.64919309
+          },
+          "matched_current": {
+            "final_psnr": 21.49567104,
+            "final_ssim": 0.59233025
+          },
+          "training_seconds": 51452.78555379
+        }
+      },
+      "sections": [
+        {
+          "id": "000",
+          "index": 0,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 987036,
+          "reprojection_error_px": 0.63400243,
+          "preview_range": [
+            0.0,
+            75.5
+          ],
+          "metrics": {
+            "final_psnr": 24.35329947,
+            "final_ssim": 0.6819977
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1750,
+            "trainViews": 1620,
+            "withheldViews": 130,
+            "withheldCaptures": 13,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 175,
+            "registeredCaptures": 175
+          },
+          "frames": 1812,
+          "prepare_seconds": 14.578,
+          "active_seconds": 485.652,
+          "stage_seconds": {
+            "load_prepared": 14.578,
+            "load": 79.643,
+            "train": 338.532,
+            "evaluate": 1.657,
+            "export": 1.395,
+            "render": 11.749,
+            "process_overhead": 2.769,
+            "save_model": 3.512,
+            "viewer": 4.045,
+            "save_viewer": 0.803,
+            "reframe": 26.2,
+            "save_reframe": 0.766
+          },
+          "sfm_seconds": {},
+          "device": {
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 32400,
+            "train_views": 1620,
+            "training_seconds": 984.89704809,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 24.76141574,
+              "final_ssim": 0.71979375
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "001",
+          "index": 1,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 974537,
+          "reprojection_error_px": 0.67590587,
+          "preview_range": [
+            75.5,
+            151.0
+          ],
+          "metrics": {
+            "final_psnr": 22.51880302,
+            "final_ssim": 0.6213997
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1840,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 23.802,
+          "active_seconds": 354.533,
+          "stage_seconds": {
+            "load_prepared": 23.802,
+            "load": 46.434,
+            "train": 222.589,
+            "evaluate": 1.789,
+            "export": 0.538,
+            "render": 14.417,
+            "process_overhead": 2.848,
+            "save_model": 3.663,
+            "viewer": 4.43,
+            "save_viewer": 1.193,
+            "reframe": 32.244,
+            "save_reframe": 0.583
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34720,
+            "train_views": 1840,
+            "training_seconds": 2261.54450746,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 23.35878685,
+              "final_ssim": 0.69308211
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "002",
+          "index": 2,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1003095,
+          "reprojection_error_px": 0.65981771,
+          "preview_range": [
+            151.0,
+            226.5
+          ],
+          "metrics": {
+            "final_psnr": 20.67286438,
+            "final_ssim": 0.55088012
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1830,
+            "withheldViews": 160,
+            "withheldCaptures": 16,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 151.47,
+          "active_seconds": 518.854,
+          "stage_seconds": {
+            "load_prepared": 151.47,
+            "load": 49.182,
+            "train": 255.604,
+            "evaluate": 1.978,
+            "export": 0.879,
+            "render": 14.679,
+            "process_overhead": 2.979,
+            "save_model": 4.616,
+            "viewer": 4.991,
+            "save_viewer": 1.684,
+            "reframe": 30.207,
+            "save_reframe": 0.582
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34640,
+            "train_views": 1830,
+            "training_seconds": 2984.08588553,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 22.35075178,
+              "final_ssim": 0.63558845
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "003",
+          "index": 3,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 929144,
+          "reprojection_error_px": 0.67867689,
+          "preview_range": [
+            226.5,
+            302.0
+          ],
+          "metrics": {
+            "final_psnr": 18.60416055,
+            "final_ssim": 0.49830883
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1840,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 35.98,
+          "active_seconds": 401.789,
+          "stage_seconds": {
+            "load_prepared": 35.98,
+            "load": 49.112,
+            "train": 241.998,
+            "evaluate": 1.981,
+            "export": 0.414,
+            "render": 19.999,
+            "process_overhead": 2.974,
+            "save_model": 5.124,
+            "viewer": 5.24,
+            "save_viewer": 1.641,
+            "reframe": 36.719,
+            "save_reframe": 0.603
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34720,
+            "train_views": 1840,
+            "training_seconds": 2567.24182435,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 20.30354439,
+              "final_ssim": 0.58210839
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "004",
+          "index": 4,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 949402,
+          "reprojection_error_px": 0.69192894,
+          "preview_range": [
+            302.0,
+            377.5
+          ],
+          "metrics": {
+            "final_psnr": 19.36446985,
+            "final_ssim": 0.53868073
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1840,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 166.89,
+          "active_seconds": 534.283,
+          "stage_seconds": {
+            "load_prepared": 166.89,
+            "load": 56.229,
+            "train": 250.178,
+            "evaluate": 1.938,
+            "export": 0.578,
+            "render": 14.17,
+            "process_overhead": 4.131,
+            "save_model": 4.465,
+            "viewer": 4.753,
+            "save_viewer": 1.593,
+            "reframe": 28.73,
+            "save_reframe": 0.626
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 1,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34720,
+            "train_views": 1840,
+            "training_seconds": 2545.29687749,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 21.30132716,
+              "final_ssim": 0.62153619
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "005",
+          "index": 5,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 898628,
+          "reprojection_error_px": 0.67871992,
+          "preview_range": [
+            377.5,
+            453.0
+          ],
+          "metrics": {
+            "final_psnr": 19.53747619,
+            "final_ssim": 0.51435131
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1830,
+            "withheldViews": 160,
+            "withheldCaptures": 16,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 18.676,
+          "active_seconds": 403.426,
+          "stage_seconds": {
+            "load_prepared": 18.676,
+            "load": 54.854,
+            "train": 259.339,
+            "evaluate": 2.031,
+            "export": 0.689,
+            "render": 16.525,
+            "process_overhead": 2.963,
+            "save_model": 4.258,
+            "viewer": 4.742,
+            "save_viewer": 1.513,
+            "reframe": 37.171,
+            "save_reframe": 0.661
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 1,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34640,
+            "train_views": 1830,
+            "training_seconds": 2825.33937804,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 20.70646124,
+              "final_ssim": 0.57315342
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "006",
+          "index": 6,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 956146,
+          "reprojection_error_px": 0.65052549,
+          "preview_range": [
+            453.0,
+            528.5
+          ],
+          "metrics": {
+            "final_psnr": 22.61205389,
+            "final_ssim": 0.61595559
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1840,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 182.68,
+          "active_seconds": 533.74,
+          "stage_seconds": {
+            "load_prepared": 182.68,
+            "load": 50.916,
+            "train": 237.56,
+            "evaluate": 2.177,
+            "export": 0.793,
+            "render": 13.973,
+            "process_overhead": 3.818,
+            "save_model": 5.23,
+            "viewer": 5.094,
+            "save_viewer": 0.99,
+            "reframe": 29.483,
+            "save_reframe": 1.021
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34720,
+            "train_views": 1840,
+            "training_seconds": 2559.25629308,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 23.16622012,
+              "final_ssim": 0.66672841
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": true,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "007",
+          "index": 7,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 921206,
+          "reprojection_error_px": 0.67709772,
+          "preview_range": [
+            528.5,
+            604.0
+          ],
+          "metrics": {
+            "final_psnr": 22.16182846,
+            "final_ssim": 0.58350472
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1830,
+            "withheldViews": 160,
+            "withheldCaptures": 16,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 28.456,
+          "active_seconds": 377.93,
+          "stage_seconds": {
+            "load_prepared": 28.456,
+            "load": 52.274,
+            "train": 221.524,
+            "evaluate": 2.067,
+            "export": 0.568,
+            "render": 22.165,
+            "process_overhead": 3.991,
+            "save_model": 7.383,
+            "viewer": 5.94,
+            "save_viewer": 2.359,
+            "reframe": 30.307,
+            "save_reframe": 0.888
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 2,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34640,
+            "train_views": 1830,
+            "training_seconds": 2602.92219717,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 22.50067191,
+              "final_ssim": 0.61337131
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "008",
+          "index": 8,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1000119,
+          "reprojection_error_px": 0.68149558,
+          "preview_range": [
+            604.0,
+            680.0
+          ],
+          "metrics": {
+            "final_psnr": 22.46534252,
+            "final_ssim": 0.63931701
+          },
+          "mapping_device": "cpu",
+          "captures": 152,
+          "counts": {
+            "totalViews": 2000,
+            "trainViews": 1850,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 200,
+            "registeredCaptures": 200
+          },
+          "frames": 1824,
+          "prepare_seconds": 18.422,
+          "active_seconds": 406.651,
+          "stage_seconds": {
+            "load_prepared": 18.422,
+            "load": 61.256,
+            "train": 263.169,
+            "evaluate": 1.907,
+            "export": 0.669,
+            "render": 15.685,
+            "process_overhead": 3.099,
+            "save_model": 4.617,
+            "viewer": 5.321,
+            "save_viewer": 1.011,
+            "reframe": 30.716,
+            "save_reframe": 0.774
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34800,
+            "train_views": 1850,
+            "training_seconds": 2619.71258214,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 23.03726664,
+              "final_ssim": 0.69079632
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "009",
+          "index": 9,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1001935,
+          "reprojection_error_px": 0.69890884,
+          "preview_range": [
+            680.0,
+            755.5
+          ],
+          "metrics": {
+            "final_psnr": 20.51988612,
+            "final_ssim": 0.59391125
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1840,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 20.68,
+          "active_seconds": 392.236,
+          "stage_seconds": {
+            "load_prepared": 20.68,
+            "load": 51.267,
+            "train": 249.375,
+            "evaluate": 1.875,
+            "export": 0.454,
+            "render": 17.702,
+            "process_overhead": 4.087,
+            "save_model": 5.345,
+            "viewer": 4.986,
+            "save_viewer": 1.438,
+            "reframe": 34.099,
+            "save_reframe": 0.925
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34720,
+            "train_views": 1840,
+            "training_seconds": 2952.75714034,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 22.62180693,
+              "final_ssim": 0.66515164
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "010",
+          "index": 10,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 998497,
+          "reprojection_error_px": 0.69357079,
+          "preview_range": [
+            755.5,
+            831.0
+          ],
+          "metrics": {
+            "final_psnr": 21.49293094,
+            "final_ssim": 0.58628686
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1830,
+            "withheldViews": 160,
+            "withheldCaptures": 16,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 116.821,
+          "active_seconds": 513.226,
+          "stage_seconds": {
+            "load_prepared": 116.821,
+            "load": 61.126,
+            "train": 270.314,
+            "evaluate": 1.903,
+            "export": 0.633,
+            "render": 15.274,
+            "process_overhead": 3.475,
+            "save_model": 4.738,
+            "viewer": 5.366,
+            "save_viewer": 1.013,
+            "reframe": 31.881,
+            "save_reframe": 0.675
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "NVIDIA L4",
+            "steps": 34640,
+            "train_views": 1830,
+            "training_seconds": 2504.7719394,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 21.61010451,
+              "final_ssim": 0.61831179
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "011",
+          "index": 11,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1002170,
+          "reprojection_error_px": 0.72620424,
+          "preview_range": [
+            831.0,
+            906.5
+          ],
+          "metrics": {
+            "final_psnr": 20.14624708,
+            "final_ssim": 0.52697569
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1840,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 130.368,
+          "active_seconds": 482.972,
+          "stage_seconds": {
+            "load_prepared": 130.368,
+            "load": 50.601,
+            "train": 236.349,
+            "evaluate": 1.744,
+            "export": 0.705,
+            "render": 16.853,
+            "process_overhead": 3.848,
+            "save_model": 4.024,
+            "viewer": 4.58,
+            "save_viewer": 0.946,
+            "reframe": 32.358,
+            "save_reframe": 0.595
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "Tesla T4",
+            "steps": 34720,
+            "train_views": 1840,
+            "training_seconds": 3694.14700389,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 21.25327525,
+              "final_ssim": 0.59914114
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": true,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "012",
+          "index": 12,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1001643,
+          "reprojection_error_px": 0.74628923,
+          "preview_range": [
+            906.5,
+            982.0
+          ],
+          "metrics": {
+            "final_psnr": 18.81205834,
+            "final_ssim": 0.47904783
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1840,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 6.601,
+          "active_seconds": 368.802,
+          "stage_seconds": {
+            "load_prepared": 6.601,
+            "load": 50.607,
+            "train": 239.67,
+            "evaluate": 1.727,
+            "export": 0.649,
+            "render": 18.482,
+            "process_overhead": 3.503,
+            "save_model": 5.594,
+            "viewer": 5.689,
+            "save_viewer": 1.114,
+            "reframe": 34.243,
+            "save_reframe": 0.922
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "Tesla T4",
+            "steps": 34720,
+            "train_views": 1840,
+            "training_seconds": 3717.33005134,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 19.70533426,
+              "final_ssim": 0.52779118
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": true,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "013",
+          "index": 13,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 957518,
+          "reprojection_error_px": 0.71708855,
+          "preview_range": [
+            982.0,
+            1057.5
+          ],
+          "metrics": {
+            "final_psnr": 19.14438579,
+            "final_ssim": 0.50794821
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1830,
+            "withheldViews": 160,
+            "withheldCaptures": 16,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 228.465,
+          "active_seconds": 590.725,
+          "stage_seconds": {
+            "load_prepared": 228.465,
+            "load": 49.539,
+            "train": 243.693,
+            "evaluate": 2.067,
+            "export": 0.509,
+            "render": 17.724,
+            "process_overhead": 3.28,
+            "save_model": 5.443,
+            "viewer": 5.47,
+            "save_viewer": 1.339,
+            "reframe": 32.375,
+            "save_reframe": 0.818
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 2,
+          "textured_views": 80,
+          "archive": {
+            "device": "Tesla T4",
+            "steps": 34640,
+            "train_views": 1830,
+            "training_seconds": 4435.14936824,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 20.4839267,
+              "final_ssim": 0.5590745
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "014",
+          "index": 14,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 995980,
+          "reprojection_error_px": 0.65405859,
+          "preview_range": [
+            1057.5,
+            1133.0
+          ],
+          "metrics": {
+            "final_psnr": 23.56280618,
+            "final_ssim": 0.65622865
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1840,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 7.6,
+          "active_seconds": 355.073,
+          "stage_seconds": {
+            "load_prepared": 7.6,
+            "load": 49.268,
+            "train": 240.541,
+            "evaluate": 1.7,
+            "export": 0.585,
+            "render": 15.73,
+            "process_overhead": 3.249,
+            "save_model": 4.021,
+            "viewer": 4.544,
+            "save_viewer": 0.964,
+            "reframe": 26.227,
+            "save_reframe": 0.641
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 2,
+          "textured_views": 80,
+          "archive": {
+            "device": "Tesla T4",
+            "steps": 34720,
+            "train_views": 1840,
+            "training_seconds": 4074.9435147,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 23.96234791,
+              "final_ssim": 0.70189468
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "015",
+          "index": 15,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 981861,
+          "reprojection_error_px": 0.60135381,
+          "preview_range": [
+            1133.0,
+            1208.5
+          ],
+          "metrics": {
+            "final_psnr": 25.19304409,
+            "final_ssim": 0.73919089
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1990,
+            "trainViews": 1830,
+            "withheldViews": 160,
+            "withheldCaptures": 16,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 199,
+            "registeredCaptures": 199
+          },
+          "frames": 1812,
+          "prepare_seconds": 23.155,
+          "active_seconds": 333.553,
+          "stage_seconds": {
+            "load_prepared": 23.155,
+            "load": 45.047,
+            "train": 212.134,
+            "evaluate": 1.767,
+            "export": 0.571,
+            "render": 12.364,
+            "process_overhead": 2.976,
+            "save_model": 3.843,
+            "viewer": 4.508,
+            "save_viewer": 2.152,
+            "reframe": 24.52,
+            "save_reframe": 0.516
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "Tesla T4",
+            "steps": 34640,
+            "train_views": 1830,
+            "training_seconds": 4029.71934208,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 25.45781498,
+              "final_ssim": 0.77825703
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": false,
+            "sky_selection_used_reserved_views": true
+          }
+        },
+        {
+          "id": "016",
+          "index": 16,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 973953,
+          "reprojection_error_px": 0.59154325,
+          "preview_range": [
+            1208.5,
+            1283.915967
+          ],
+          "metrics": {
+            "final_psnr": 24.26475074,
+            "final_ssim": 0.73562921
+          },
+          "mapping_device": "cpu",
+          "captures": 151,
+          "counts": {
+            "totalViews": 1750,
+            "trainViews": 1610,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 175,
+            "registeredCaptures": 175
+          },
+          "frames": 1810,
+          "prepare_seconds": 92.574,
+          "active_seconds": 391.55,
+          "stage_seconds": {
+            "load_prepared": 92.574,
+            "load": 46.423,
+            "train": 208.878,
+            "evaluate": 1.595,
+            "export": 0.541,
+            "render": 10.512,
+            "process_overhead": 3.184,
+            "save_model": 3.579,
+            "viewer": 4.378,
+            "save_viewer": 0.895,
+            "reframe": 18.473,
+            "save_reframe": 0.516
+          },
+          "sfm_seconds": {},
+          "device": {
+            "load": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "archive": {
+            "device": "Tesla T4",
+            "steps": 32200,
+            "train_views": 1610,
+            "training_seconds": 4093.67060045,
+            "original_evaluation_size": 1920,
+            "eval_size": 960,
+            "metrics": {
+              "final_psnr": 25.91588061,
+              "final_ssim": 0.79050227
+            },
+            "flat_views": 0,
+            "below_mean_color": 0,
+            "scored_views": 80,
+            "repaired": true,
+            "sky_selection_used_reserved_views": true
+          }
+        }
+      ]
+    },
+    {
+      "clip": "166",
+      "complete": true,
+      "source": {
+        "input_bytes": 47269989698,
+        "duration_seconds": 1799.146667,
+        "native_lens_width": 3840,
+        "native_frame_count": 53920,
+        "fps": 2,
+        "count": 23,
+        "cached": false,
+        "padding": 8
+      },
+      "summary": {
+        "registered_captures": 3599,
+        "expected_captures": 3599,
+        "missing_indices": [],
+        "stage_seconds": {
+          "ceres_probe": 1.324,
+          "decode": 832.212,
+          "sharp_selection": 253.796,
+          "sfm_images": 260.577,
+          "factory_rig": 4.414,
+          "person_masks": 523.081,
+          "feature_extraction": 1099.341,
+          "rig_configuration": 0.453,
+          "feature_matching": 432.89,
+          "mapping": 4913.605,
+          "projection": 937.097,
+          "stereo": 379.784,
+          "load": 870.332,
+          "train": 5976.29,
+          "evaluate": 44.937,
+          "export": 23.465,
+          "render": 303.37,
+          "process_overhead": 73.907,
+          "save_model": 111.201,
+          "viewer": 117.258,
+          "save_viewer": 29.825,
+          "reframe": 540.308,
+          "save_reframe": 14.362,
+          "assemble_video": 4.538
+        },
+        "metrics": {
+          "final_psnr": 21.07357714,
+          "final_ssim": 0.56209361
+        },
+        "train_views": 39700,
+        "total_views": 43030,
+        "withheld_views": 3330,
+        "scored_views": 1840,
+        "gaussian_count": 22287772,
+        "active_seconds": 12731.17,
+        "wall_seconds": 16695.14,
+        "input_seconds": 1931.409,
+        "run_seconds": 14477.164,
+        "setup_seconds": 63.532,
+        "distinct": {
+          "captures": 3599,
+          "train_views": 33220,
+          "withheld_views": 2770,
+          "scored_views": 1667
+        }
+      },
+      "sections": [
+        {
+          "id": "000",
+          "index": 0,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 955414,
+          "reprojection_error_px": 0.57473364,
+          "preview_range": [
+            0.0,
+            78.0
+          ],
+          "metrics": {
+            "final_psnr": 20.99166447,
+            "final_ssim": 0.5726605
+          },
+          "mapping_device": "cpu",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1720,
+            "trainViews": 1590,
+            "withheldViews": 130,
+            "withheldCaptures": 13,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 172,
+            "registeredCaptures": 172
+          },
+          "frames": 1872,
+          "prepare_seconds": 427.986,
+          "active_seconds": 815.162,
+          "stage_seconds": {
+            "ceres_probe": 0.723,
+            "decode": 34.114,
+            "sharp_selection": 8.173,
+            "sfm_images": 8.599,
+            "factory_rig": 0.188,
+            "person_masks": 20.617,
+            "feature_extraction": 40.21,
+            "rig_configuration": 0.021,
+            "feature_matching": 17.734,
+            "mapping": 240.889,
+            "projection": 37.08,
+            "stereo": 18.41,
+            "load": 36.093,
+            "train": 302.064,
+            "evaluate": 1.672,
+            "export": 2.037,
+            "render": 11.649,
+            "process_overhead": 2.849,
+            "save_model": 3.654,
+            "viewer": 4.722,
+            "save_viewer": 1.641,
+            "reframe": 20.088,
+            "save_reframe": 0.688
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.756,
+            "pose_tracks": 3.131,
+            "pose_position": 97.129,
+            "pose_adjustment": 56.072,
+            "pose_retriangulation": 58.996
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CPU",
+            "projection": "CPU",
+            "stereo": "CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.29082212,
+              "cuda": 0.31591538
+            },
+            "b": {
+              "cpu": 0.26560011,
+              "cuda": 0.28657114
+            }
+          },
+          "cuda_stereo_pairs": 0
+        },
+        {
+          "id": "001",
+          "index": 1,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 996064,
+          "reprojection_error_px": 0.60997798,
+          "preview_range": [
+            78.0,
+            156.5
+          ],
+          "metrics": {
+            "final_psnr": 22.16168648,
+            "final_ssim": 0.6035055
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1750,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 438.19,
+          "active_seconds": 767.268,
+          "stage_seconds": {
+            "ceres_probe": 0.601,
+            "decode": 32.506,
+            "sharp_selection": 10.195,
+            "sfm_images": 12.185,
+            "factory_rig": 0.185,
+            "person_masks": 22.654,
+            "feature_extraction": 22.849,
+            "rig_configuration": 0.016,
+            "feature_matching": 20.462,
+            "mapping": 252.904,
+            "projection": 45.119,
+            "stereo": 17.095,
+            "load": 39.703,
+            "train": 236.294,
+            "evaluate": 2.417,
+            "export": 1.132,
+            "render": 19.33,
+            "process_overhead": 3.003,
+            "save_model": 3.71,
+            "viewer": 5.82,
+            "save_viewer": 1.156,
+            "reframe": 15.959,
+            "save_reframe": 0.54
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.279,
+            "pose_tracks": 4.145,
+            "pose_position": 117.065,
+            "pose_adjustment": 24.904,
+            "pose_retriangulation": 74.607
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.35770325,
+              "cuda": 0.38090549
+            },
+            "b": {
+              "cpu": 0.24176447,
+              "cuda": 0.29335623
+            }
+          },
+          "cuda_stereo_pairs": 622
+        },
+        {
+          "id": "002",
+          "index": 2,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 906445,
+          "reprojection_error_px": 0.60254675,
+          "preview_range": [
+            156.5,
+            234.5
+          ],
+          "metrics": {
+            "final_psnr": 21.95588417,
+            "final_ssim": 0.5624222
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1740,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 391.34,
+          "active_seconds": 770.626,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 37.279,
+            "sharp_selection": 9.681,
+            "sfm_images": 10.007,
+            "factory_rig": 0.183,
+            "person_masks": 21.5,
+            "feature_extraction": 50.709,
+            "rig_configuration": 0.016,
+            "feature_matching": 19.232,
+            "mapping": 193.342,
+            "projection": 35.89,
+            "stereo": 12.278,
+            "load": 41.858,
+            "train": 264.991,
+            "evaluate": 2.635,
+            "export": 1.057,
+            "render": 23.773,
+            "process_overhead": 3.441,
+            "save_model": 7.311,
+            "viewer": 5.557,
+            "save_viewer": 1.099,
+            "reframe": 27.036,
+            "save_reframe": 0.516
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.518,
+            "pose_tracks": 3.398,
+            "pose_position": 96.757,
+            "pose_adjustment": 12.268,
+            "pose_retriangulation": 53.667
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.26747371,
+              "cuda": 0.31016902
+            },
+            "b": {
+              "cpu": 0.23205467,
+              "cuda": 0.30605302
+            }
+          },
+          "cuda_stereo_pairs": 557
+        },
+        {
+          "id": "003",
+          "index": 3,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 938235,
+          "reprojection_error_px": 0.61336797,
+          "preview_range": [
+            234.5,
+            313.0
+          ],
+          "metrics": {
+            "final_psnr": 21.65410159,
+            "final_ssim": 0.55615741
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1750,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 412.575,
+          "active_seconds": 733.361,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 30.738,
+            "sharp_selection": 9.34,
+            "sfm_images": 9.438,
+            "factory_rig": 0.185,
+            "person_masks": 21.205,
+            "feature_extraction": 52.863,
+            "rig_configuration": 0.024,
+            "feature_matching": 22.17,
+            "mapping": 215.956,
+            "projection": 39.72,
+            "stereo": 9.647,
+            "load": 36.295,
+            "train": 222.318,
+            "evaluate": 1.879,
+            "export": 0.505,
+            "render": 12.191,
+            "process_overhead": 3.364,
+            "save_model": 6.097,
+            "viewer": 5.923,
+            "save_viewer": 1.389,
+            "reframe": 30.246,
+            "save_reframe": 0.567
+          },
+          "sfm_seconds": {
+            "pose_rotation": 10.27,
+            "pose_tracks": 3.655,
+            "pose_position": 107.431,
+            "pose_adjustment": 14.881,
+            "pose_retriangulation": 60.989
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.34584797,
+              "cuda": 0.33238553
+            },
+            "b": {
+              "cpu": 0.28883519,
+              "cuda": 0.3331728
+            }
+          },
+          "cuda_stereo_pairs": 417
+        },
+        {
+          "id": "004",
+          "index": 4,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 965075,
+          "reprojection_error_px": 0.61298279,
+          "preview_range": [
+            313.0,
+            391.0
+          ],
+          "metrics": {
+            "final_psnr": 20.89966679,
+            "final_ssim": 0.54990928
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1740,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 433.134,
+          "active_seconds": 811.865,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 32.135,
+            "sharp_selection": 11.036,
+            "sfm_images": 13.271,
+            "factory_rig": 0.22,
+            "person_masks": 25.603,
+            "feature_extraction": 41.844,
+            "rig_configuration": 0.016,
+            "feature_matching": 25.715,
+            "mapping": 206.063,
+            "projection": 57.837,
+            "stereo": 18.028,
+            "load": 37.535,
+            "train": 280.306,
+            "evaluate": 2.552,
+            "export": 0.893,
+            "render": 19.685,
+            "process_overhead": 3.334,
+            "save_model": 5.555,
+            "viewer": 6.623,
+            "save_viewer": 2.063,
+            "reframe": 19.435,
+            "save_reframe": 0.734
+          },
+          "sfm_seconds": {
+            "pose_rotation": 10.656,
+            "pose_tracks": 3.594,
+            "pose_position": 106.957,
+            "pose_adjustment": 14.585,
+            "pose_retriangulation": 52.515
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.26793694,
+              "cuda": 0.33361747
+            },
+            "b": {
+              "cpu": 0.67481923,
+              "cuda": 0.67951568
+            }
+          },
+          "cuda_stereo_pairs": 638
+        },
+        {
+          "id": "005",
+          "index": 5,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1000493,
+          "reprojection_error_px": 0.57611394,
+          "preview_range": [
+            391.0,
+            469.5
+          ],
+          "metrics": {
+            "final_psnr": 20.29673027,
+            "final_ssim": 0.5301781
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1750,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 430.402,
+          "active_seconds": 808.165,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 39.495,
+            "sharp_selection": 10.202,
+            "sfm_images": 9.925,
+            "factory_rig": 0.181,
+            "person_masks": 21.801,
+            "feature_extraction": 62.51,
+            "rig_configuration": 0.024,
+            "feature_matching": 23.614,
+            "mapping": 208.667,
+            "projection": 37.422,
+            "stereo": 15.331,
+            "load": 39.275,
+            "train": 280.36,
+            "evaluate": 2.035,
+            "export": 1.058,
+            "render": 14.543,
+            "process_overhead": 3.414,
+            "save_model": 5.22,
+            "viewer": 5.736,
+            "save_viewer": 1.143,
+            "reframe": 24.051,
+            "save_reframe": 0.915
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.326,
+            "pose_tracks": 3.071,
+            "pose_position": 112.161,
+            "pose_adjustment": 15.844,
+            "pose_retriangulation": 51.791
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 1,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.26022437,
+              "cuda": 0.33020904
+            },
+            "b": {
+              "cpu": 0.27423024,
+              "cuda": 0.3133844
+            }
+          },
+          "cuda_stereo_pairs": 723
+        },
+        {
+          "id": "006",
+          "index": 6,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 943609,
+          "reprojection_error_px": 0.55507483,
+          "preview_range": [
+            469.5,
+            547.5
+          ],
+          "metrics": {
+            "final_psnr": 20.68790727,
+            "final_ssim": 0.55887069
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1740,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 418.465,
+          "active_seconds": 761.032,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 40.251,
+            "sharp_selection": 10.014,
+            "sfm_images": 10.039,
+            "factory_rig": 0.184,
+            "person_masks": 22.831,
+            "feature_extraction": 41.261,
+            "rig_configuration": 0.02,
+            "feature_matching": 21.154,
+            "mapping": 214.049,
+            "projection": 45.406,
+            "stereo": 11.754,
+            "load": 47.43,
+            "train": 235.328,
+            "evaluate": 1.754,
+            "export": 0.465,
+            "render": 10.099,
+            "process_overhead": 4.206,
+            "save_model": 4.049,
+            "viewer": 5.781,
+            "save_viewer": 1.263,
+            "reframe": 31.235,
+            "save_reframe": 0.942
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.284,
+            "pose_tracks": 3.362,
+            "pose_position": 103.575,
+            "pose_adjustment": 17.719,
+            "pose_retriangulation": 60.839
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CUDA + CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "cuda_triton",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.4433903,
+              "cuda": 0.39634008
+            },
+            "b": {
+              "cpu": 0.59797088,
+              "cuda": 0.71066269
+            }
+          },
+          "cuda_stereo_pairs": 535
+        },
+        {
+          "id": "007",
+          "index": 7,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 974727,
+          "reprojection_error_px": 0.56285454,
+          "preview_range": [
+            547.5,
+            626.0
+          ],
+          "metrics": {
+            "final_psnr": 21.68661811,
+            "final_ssim": 0.57721837
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1740,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 426.868,
+          "active_seconds": 769.186,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 31.424,
+            "sharp_selection": 9.472,
+            "sfm_images": 9.569,
+            "factory_rig": 0.184,
+            "person_masks": 21.516,
+            "feature_extraction": 56.119,
+            "rig_configuration": 0.016,
+            "feature_matching": 17.375,
+            "mapping": 220.838,
+            "projection": 42.701,
+            "stereo": 16.156,
+            "load": 41.544,
+            "train": 234.342,
+            "evaluate": 1.979,
+            "export": 0.61,
+            "render": 16.998,
+            "process_overhead": 3.427,
+            "save_model": 6.709,
+            "viewer": 5.186,
+            "save_viewer": 1.285,
+            "reframe": 29.683,
+            "save_reframe": 0.536
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.237,
+            "pose_tracks": 3.019,
+            "pose_position": 114.59,
+            "pose_adjustment": 15.416,
+            "pose_retriangulation": 61.092
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CUDA + CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "cuda_triton"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.27768988,
+              "cuda": 0.34170443
+            },
+            "b": {
+              "cpu": 0.48643546,
+              "cuda": 0.42758048
+            }
+          },
+          "cuda_stereo_pairs": 627
+        },
+        {
+          "id": "008",
+          "index": 8,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1002594,
+          "reprojection_error_px": 0.54247218,
+          "preview_range": [
+            626.0,
+            704.0
+          ],
+          "metrics": {
+            "final_psnr": 21.79164519,
+            "final_ssim": 0.58788384
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1730,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 519.085,
+          "active_seconds": 973.775,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 41.142,
+            "sharp_selection": 13.205,
+            "sfm_images": 10.944,
+            "factory_rig": 0.189,
+            "person_masks": 24.449,
+            "feature_extraction": 56.427,
+            "rig_configuration": 0.017,
+            "feature_matching": 21.901,
+            "mapping": 281.965,
+            "projection": 48.992,
+            "stereo": 18.43,
+            "load": 38.756,
+            "train": 355.171,
+            "evaluate": 1.871,
+            "export": 1.681,
+            "render": 13.977,
+            "process_overhead": 3.844,
+            "save_model": 5.338,
+            "viewer": 5.885,
+            "save_viewer": 1.552,
+            "reframe": 25.886,
+            "save_reframe": 0.713
+          },
+          "sfm_seconds": {
+            "pose_rotation": 11.128,
+            "pose_tracks": 3.992,
+            "pose_position": 162.614,
+            "pose_adjustment": 25.803,
+            "pose_retriangulation": 60.442
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.33260168,
+              "cuda": 0.42397535
+            },
+            "b": {
+              "cpu": 0.32676885,
+              "cuda": 0.41243921
+            }
+          },
+          "cuda_stereo_pairs": 743
+        },
+        {
+          "id": "009",
+          "index": 9,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 996586,
+          "reprojection_error_px": 0.58428179,
+          "preview_range": [
+            704.0,
+            782.5
+          ],
+          "metrics": {
+            "final_psnr": 19.8798993,
+            "final_ssim": 0.5291141
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1740,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 466.927,
+          "active_seconds": 796.487,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 36.43,
+            "sharp_selection": 11.44,
+            "sfm_images": 14.053,
+            "factory_rig": 0.182,
+            "person_masks": 24.889,
+            "feature_extraction": 68.095,
+            "rig_configuration": 0.025,
+            "feature_matching": 21.173,
+            "mapping": 235.498,
+            "projection": 37.639,
+            "stereo": 16.078,
+            "load": 39.835,
+            "train": 229.752,
+            "evaluate": 1.861,
+            "export": 0.878,
+            "render": 15.954,
+            "process_overhead": 3.392,
+            "save_model": 6.515,
+            "viewer": 6.518,
+            "save_viewer": 1.321,
+            "reframe": 22.845,
+            "save_reframe": 0.673
+          },
+          "sfm_seconds": {
+            "pose_rotation": 10.841,
+            "pose_tracks": 3.298,
+            "pose_position": 142.71,
+            "pose_adjustment": 16.025,
+            "pose_retriangulation": 46.643
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.25453326,
+              "cuda": 0.32440087
+            },
+            "b": {
+              "cpu": 0.2484737,
+              "cuda": 0.32052036
+            }
+          },
+          "cuda_stereo_pairs": 761
+        },
+        {
+          "id": "010",
+          "index": 10,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 988190,
+          "reprojection_error_px": 0.60143794,
+          "preview_range": [
+            782.5,
+            860.5
+          ],
+          "metrics": {
+            "final_psnr": 21.52068955,
+            "final_ssim": 0.56279496
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1730,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 521.859,
+          "active_seconds": 923.364,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 36.922,
+            "sharp_selection": 12.515,
+            "sfm_images": 10.078,
+            "factory_rig": 0.193,
+            "person_masks": 22.019,
+            "feature_extraction": 42.968,
+            "rig_configuration": 0.021,
+            "feature_matching": 23.279,
+            "mapping": 300.113,
+            "projection": 49.378,
+            "stereo": 22.591,
+            "load": 35.807,
+            "train": 305.762,
+            "evaluate": 1.972,
+            "export": 1.396,
+            "render": 12.951,
+            "process_overhead": 2.922,
+            "save_model": 5.633,
+            "viewer": 6.04,
+            "save_viewer": 1.314,
+            "reframe": 27.019,
+            "save_reframe": 0.676
+          },
+          "sfm_seconds": {
+            "pose_rotation": 11.764,
+            "pose_tracks": 4.241,
+            "pose_position": 181.833,
+            "pose_adjustment": 21.265,
+            "pose_retriangulation": 61.498
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.39788768,
+              "cuda": 0.44442186
+            },
+            "b": {
+              "cpu": 0.32640739,
+              "cuda": 0.36120076
+            }
+          },
+          "cuda_stereo_pairs": 859
+        },
+        {
+          "id": "011",
+          "index": 11,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 928003,
+          "reprojection_error_px": 0.6331354,
+          "preview_range": [
+            860.5,
+            939.0
+          ],
+          "metrics": {
+            "final_psnr": 22.0941543,
+            "final_ssim": 0.56251313
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1740,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 439.159,
+          "active_seconds": 834.698,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 40.95,
+            "sharp_selection": 12.48,
+            "sfm_images": 13.026,
+            "factory_rig": 0.218,
+            "person_masks": 23.643,
+            "feature_extraction": 55.353,
+            "rig_configuration": 0.017,
+            "feature_matching": 17.515,
+            "mapping": 223.334,
+            "projection": 35.865,
+            "stereo": 15.327,
+            "load": 45.422,
+            "train": 293.527,
+            "evaluate": 1.878,
+            "export": 1.737,
+            "render": 11.246,
+            "process_overhead": 3.28,
+            "save_model": 4.058,
+            "viewer": 5.239,
+            "save_viewer": 1.211,
+            "reframe": 27.016,
+            "save_reframe": 0.911
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.603,
+            "pose_tracks": 2.968,
+            "pose_position": 134.733,
+            "pose_adjustment": 19.256,
+            "pose_retriangulation": 42.882
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.24276569,
+              "cuda": 0.32548731
+            },
+            "b": {
+              "cpu": 0.23261574,
+              "cuda": 0.31191556
+            }
+          },
+          "cuda_stereo_pairs": 754
+        },
+        {
+          "id": "012",
+          "index": 12,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 967636,
+          "reprojection_error_px": 0.60098813,
+          "preview_range": [
+            939.0,
+            1017.0
+          ],
+          "metrics": {
+            "final_psnr": 22.01893857,
+            "final_ssim": 0.58424826
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1730,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 405.888,
+          "active_seconds": 821.167,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 30.725,
+            "sharp_selection": 9.285,
+            "sfm_images": 9.806,
+            "factory_rig": 0.182,
+            "person_masks": 21.297,
+            "feature_extraction": 41.302,
+            "rig_configuration": 0.025,
+            "feature_matching": 17.514,
+            "mapping": 220.499,
+            "projection": 38.59,
+            "stereo": 14.978,
+            "load": 42.338,
+            "train": 322.543,
+            "evaluate": 1.979,
+            "export": 1.509,
+            "render": 12.284,
+            "process_overhead": 3.436,
+            "save_model": 5.515,
+            "viewer": 5.404,
+            "save_viewer": 1.035,
+            "reframe": 18.693,
+            "save_reframe": 0.529
+          },
+          "sfm_seconds": {
+            "pose_rotation": 10.136,
+            "pose_tracks": 3.369,
+            "pose_position": 122.843,
+            "pose_adjustment": 20.347,
+            "pose_retriangulation": 48.542
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CUDA + CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "cuda_triton",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.42889578,
+              "cuda": 0.32656304
+            },
+            "b": {
+              "cpu": 0.25771629,
+              "cuda": 0.32155871
+            }
+          },
+          "cuda_stereo_pairs": 733
+        },
+        {
+          "id": "013",
+          "index": 13,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 998136,
+          "reprojection_error_px": 0.61934067,
+          "preview_range": [
+            1017.0,
+            1095.5
+          ],
+          "metrics": {
+            "final_psnr": 21.84140394,
+            "final_ssim": 0.57532235
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1740,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 501.19,
+          "active_seconds": 865.853,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 31.722,
+            "sharp_selection": 11.956,
+            "sfm_images": 10.961,
+            "factory_rig": 0.19,
+            "person_masks": 20.899,
+            "feature_extraction": 34.127,
+            "rig_configuration": 0.016,
+            "feature_matching": 23.444,
+            "mapping": 295.1,
+            "projection": 43.64,
+            "stereo": 27.524,
+            "load": 38.26,
+            "train": 257.879,
+            "evaluate": 1.864,
+            "export": 0.603,
+            "render": 17.322,
+            "process_overhead": 3.311,
+            "save_model": 6.233,
+            "viewer": 4.999,
+            "save_viewer": 1.732,
+            "reframe": 31.761,
+            "save_reframe": 0.677
+          },
+          "sfm_seconds": {
+            "pose_rotation": 10.43,
+            "pose_tracks": 3.593,
+            "pose_position": 174.978,
+            "pose_adjustment": 24.045,
+            "pose_retriangulation": 64.926
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.24607162,
+              "cuda": 0.32340781
+            },
+            "b": {
+              "cpu": 0.24007043,
+              "cuda": 0.25248982
+            }
+          },
+          "cuda_stereo_pairs": 841
+        },
+        {
+          "id": "014",
+          "index": 14,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1000935,
+          "reprojection_error_px": 0.61723712,
+          "preview_range": [
+            1095.5,
+            1173.5
+          ],
+          "metrics": {
+            "final_psnr": 22.0096337,
+            "final_ssim": 0.61200187
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1730,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 479.409,
+          "active_seconds": 825.01,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 41.194,
+            "sharp_selection": 12.168,
+            "sfm_images": 13.619,
+            "factory_rig": 0.185,
+            "person_masks": 24.359,
+            "feature_extraction": 59.635,
+            "rig_configuration": 0.026,
+            "feature_matching": 18.859,
+            "mapping": 255.187,
+            "projection": 36.036,
+            "stereo": 16.77,
+            "load": 37.747,
+            "train": 256.65,
+            "evaluate": 1.957,
+            "export": 0.66,
+            "render": 10.539,
+            "process_overhead": 3.102,
+            "save_model": 5.069,
+            "viewer": 4.942,
+            "save_viewer": 1.719,
+            "reframe": 22.679,
+            "save_reframe": 0.52
+          },
+          "sfm_seconds": {
+            "pose_rotation": 12.411,
+            "pose_tracks": 5.031,
+            "pose_position": 152.807,
+            "pose_adjustment": 20.272,
+            "pose_retriangulation": 48.802
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.29278319,
+              "cuda": 0.33855423
+            },
+            "b": {
+              "cpu": 0.23241955,
+              "cuda": 0.29514241
+            }
+          },
+          "cuda_stereo_pairs": 870
+        },
+        {
+          "id": "015",
+          "index": 15,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 983457,
+          "reprojection_error_px": 0.59364464,
+          "preview_range": [
+            1173.5,
+            1252.0
+          ],
+          "metrics": {
+            "final_psnr": 21.81003454,
+            "final_ssim": 0.58408642
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1740,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 374.713,
+          "active_seconds": 692.743,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 31.409,
+            "sharp_selection": 9.371,
+            "sfm_images": 9.556,
+            "factory_rig": 0.185,
+            "person_masks": 21.201,
+            "feature_extraction": 38.039,
+            "rig_configuration": 0.025,
+            "feature_matching": 17.685,
+            "mapping": 197.584,
+            "projection": 34.919,
+            "stereo": 13.197,
+            "load": 39.31,
+            "train": 228.978,
+            "evaluate": 1.844,
+            "export": 0.768,
+            "render": 9.715,
+            "process_overhead": 2.873,
+            "save_model": 3.743,
+            "viewer": 3.942,
+            "save_viewer": 1.307,
+            "reframe": 25.028,
+            "save_reframe": 0.51
+          },
+          "sfm_seconds": {
+            "pose_rotation": 10.676,
+            "pose_tracks": 3.17,
+            "pose_position": 108.947,
+            "pose_adjustment": 16.741,
+            "pose_retriangulation": 42.594
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.26379268,
+              "cuda": 0.30955606
+            },
+            "b": {
+              "cpu": 0.22944132,
+              "cuda": 0.29956808
+            }
+          },
+          "cuda_stereo_pairs": 623
+        },
+        {
+          "id": "016",
+          "index": 16,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 999928,
+          "reprojection_error_px": 0.57705513,
+          "preview_range": [
+            1252.0,
+            1330.0
+          ],
+          "metrics": {
+            "final_psnr": 21.96901493,
+            "final_ssim": 0.58778061
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1730,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 403.65,
+          "active_seconds": 730.111,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 31.737,
+            "sharp_selection": 9.672,
+            "sfm_images": 12.451,
+            "factory_rig": 0.204,
+            "person_masks": 21.584,
+            "feature_extraction": 22.875,
+            "rig_configuration": 0.024,
+            "feature_matching": 17.002,
+            "mapping": 236.669,
+            "projection": 36.628,
+            "stereo": 13.513,
+            "load": 33.291,
+            "train": 240.876,
+            "evaluate": 1.871,
+            "export": 1.049,
+            "render": 9.933,
+            "process_overhead": 2.742,
+            "save_model": 4.195,
+            "viewer": 4.025,
+            "save_viewer": 1.442,
+            "reframe": 26.481,
+            "save_reframe": 0.542
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.541,
+            "pose_tracks": 3.059,
+            "pose_position": 140.123,
+            "pose_adjustment": 18.203,
+            "pose_retriangulation": 50.585
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 79,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.32091934,
+              "cuda": 0.34025888
+            },
+            "b": {
+              "cpu": 0.23274793,
+              "cuda": 0.31168995
+            }
+          },
+          "cuda_stereo_pairs": 552
+        },
+        {
+          "id": "017",
+          "index": 17,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 951153,
+          "reprojection_error_px": 0.57902562,
+          "preview_range": [
+            1330.0,
+            1408.5
+          ],
+          "metrics": {
+            "final_psnr": 20.67781621,
+            "final_ssim": 0.55220466
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1740,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 378.343,
+          "active_seconds": 733.848,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 39.951,
+            "sharp_selection": 11.682,
+            "sfm_images": 11.223,
+            "factory_rig": 0.181,
+            "person_masks": 20.853,
+            "feature_extraction": 53.809,
+            "rig_configuration": 0.016,
+            "feature_matching": 14.902,
+            "mapping": 160.869,
+            "projection": 45.511,
+            "stereo": 17.982,
+            "load": 34.686,
+            "train": 265.897,
+            "evaluate": 1.712,
+            "export": 1.012,
+            "render": 11.674,
+            "process_overhead": 2.77,
+            "save_model": 3.872,
+            "viewer": 4.118,
+            "save_viewer": 1.229,
+            "reframe": 28.002,
+            "save_reframe": 0.518
+          },
+          "sfm_seconds": {
+            "pose_rotation": 0.175,
+            "pose_tracks": 2.321,
+            "pose_position": 96.514,
+            "pose_adjustment": 14.817,
+            "pose_retriangulation": 37.767
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.37485904,
+              "cuda": 0.40995148
+            },
+            "b": {
+              "cpu": 0.30342064,
+              "cuda": 0.33873468
+            }
+          },
+          "cuda_stereo_pairs": 765
+        },
+        {
+          "id": "018",
+          "index": 18,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 949282,
+          "reprojection_error_px": 0.57253307,
+          "preview_range": [
+            1408.5,
+            1486.5
+          ],
+          "metrics": {
+            "final_psnr": 19.64139856,
+            "final_ssim": 0.51809242
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1730,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 353.612,
+          "active_seconds": 682.067,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 39.284,
+            "sharp_selection": 13.627,
+            "sfm_images": 11.877,
+            "factory_rig": 0.214,
+            "person_masks": 25.506,
+            "feature_extraction": 45.255,
+            "rig_configuration": 0.018,
+            "feature_matching": 12.983,
+            "mapping": 145.509,
+            "projection": 41.606,
+            "stereo": 16.625,
+            "load": 37.827,
+            "train": 235.799,
+            "evaluate": 1.788,
+            "export": 0.911,
+            "render": 10.138,
+            "process_overhead": 2.804,
+            "save_model": 3.725,
+            "viewer": 4.245,
+            "save_viewer": 0.768,
+            "reframe": 29.898,
+            "save_reframe": 0.54
+          },
+          "sfm_seconds": {
+            "pose_rotation": 4.753,
+            "pose_tracks": 2.321,
+            "pose_position": 77.279,
+            "pose_adjustment": 18.074,
+            "pose_retriangulation": 29.891
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.24896669,
+              "cuda": 0.32390347
+            },
+            "b": {
+              "cpu": 0.29361588,
+              "cuda": 0.37566062
+            }
+          },
+          "cuda_stereo_pairs": 798
+        },
+        {
+          "id": "019",
+          "index": 19,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 1001774,
+          "reprojection_error_px": 0.61356738,
+          "preview_range": [
+            1486.5,
+            1565.0
+          ],
+          "metrics": {
+            "final_psnr": 20.78579749,
+            "final_ssim": 0.58666987
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1740,
+            "withheldViews": 150,
+            "withheldCaptures": 15,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 418.189,
+          "active_seconds": 803.52,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 34.093,
+            "sharp_selection": 10.468,
+            "sfm_images": 10.459,
+            "factory_rig": 0.188,
+            "person_masks": 22.037,
+            "feature_extraction": 60.618,
+            "rig_configuration": 0.016,
+            "feature_matching": 15.377,
+            "mapping": 195.928,
+            "projection": 44.721,
+            "stereo": 22.823,
+            "load": 36.738,
+            "train": 306.458,
+            "evaluate": 1.895,
+            "export": 1.234,
+            "render": 10.39,
+            "process_overhead": 3.218,
+            "save_model": 3.679,
+            "viewer": 4.191,
+            "save_viewer": 0.762,
+            "reframe": 16.213,
+            "save_reframe": 0.533
+          },
+          "sfm_seconds": {
+            "pose_rotation": 9.361,
+            "pose_tracks": 2.331,
+            "pose_position": 112.266,
+            "pose_adjustment": 15.23,
+            "pose_retriangulation": 41.775
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 0,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.37250231,
+              "cuda": 0.40314012
+            },
+            "b": {
+              "cpu": 0.27328758,
+              "cuda": 0.33439395
+            }
+          },
+          "cuda_stereo_pairs": 813
+        },
+        {
+          "id": "020",
+          "index": 20,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 970057,
+          "reprojection_error_px": 0.60092748,
+          "preview_range": [
+            1565.0,
+            1643.0
+          ],
+          "metrics": {
+            "final_psnr": 19.89954491,
+            "final_ssim": 0.52930291
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1880,
+            "trainViews": 1740,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 188,
+            "registeredCaptures": 188
+          },
+          "frames": 1872,
+          "prepare_seconds": 358.915,
+          "active_seconds": 641.246,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 45.327,
+            "sharp_selection": 13.815,
+            "sfm_images": 16.129,
+            "factory_rig": 0.203,
+            "person_masks": 23.093,
+            "feature_extraction": 44.508,
+            "rig_configuration": 0.024,
+            "feature_matching": 14.646,
+            "mapping": 150.7,
+            "projection": 34.786,
+            "stereo": 14.445,
+            "load": 31.654,
+            "train": 212.357,
+            "evaluate": 1.805,
+            "export": 0.77,
+            "render": 9.466,
+            "process_overhead": 3.011,
+            "save_model": 3.676,
+            "viewer": 4.181,
+            "save_viewer": 0.813,
+            "reframe": 14.074,
+            "save_reframe": 0.512
+          },
+          "sfm_seconds": {
+            "pose_rotation": 4.795,
+            "pose_tracks": 2.481,
+            "pose_position": 89.589,
+            "pose_adjustment": 10.61,
+            "pose_retriangulation": 28.857
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 1,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.3347414,
+              "cuda": 0.35730922
+            },
+            "b": {
+              "cpu": 0.24144004,
+              "cuda": 0.27117958
+            }
+          },
+          "cuda_stereo_pairs": 747
+        },
+        {
+          "id": "021",
+          "index": 21,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 949236,
+          "reprojection_error_px": 0.63556204,
+          "preview_range": [
+            1643.0,
+            1721.5
+          ],
+          "metrics": {
+            "final_psnr": 18.83854642,
+            "final_ssim": 0.49992623
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 157,
+          "counts": {
+            "totalViews": 1890,
+            "trainViews": 1750,
+            "withheldViews": 140,
+            "withheldCaptures": 14,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 189,
+            "registeredCaptures": 189
+          },
+          "frames": 1884,
+          "prepare_seconds": 363.85,
+          "active_seconds": 667.329,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 38.036,
+            "sharp_selection": 12.343,
+            "sfm_images": 12.574,
+            "factory_rig": 0.185,
+            "person_masks": 25.11,
+            "feature_extraction": 64.536,
+            "rig_configuration": 0.016,
+            "feature_matching": 16.47,
+            "mapping": 139.516,
+            "projection": 37.785,
+            "stereo": 16.184,
+            "load": 31.456,
+            "train": 230.832,
+            "evaluate": 1.95,
+            "export": 1.078,
+            "render": 10.087,
+            "process_overhead": 3.175,
+            "save_model": 3.882,
+            "viewer": 4.1,
+            "save_viewer": 1.371,
+            "reframe": 15.006,
+            "save_reframe": 0.531
+          },
+          "sfm_seconds": {
+            "pose_rotation": 10.129,
+            "pose_tracks": 2.024,
+            "pose_position": 70.621,
+            "pose_adjustment": 9.848,
+            "pose_retriangulation": 31.682
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CUDA + CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 2,
+          "textured_views": 80,
+          "projector": {
+            "a": "cuda_triton",
+            "b": "cuda_triton"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.4078117,
+              "cuda": 0.38319608
+            },
+            "b": {
+              "cpu": 0.38513123,
+              "cuda": 0.36484013
+            }
+          },
+          "cuda_stereo_pairs": 675
+        },
+        {
+          "id": "022",
+          "index": 22,
+          "steps": 16000,
+          "size": 960,
+          "gaussians": 920743,
+          "reprojection_error_px": 0.62926038,
+          "preview_range": [
+            1721.5,
+            1799.146667
+          ],
+          "metrics": {
+            "final_psnr": 19.57949739,
+            "final_ssim": 0.54528943
+          },
+          "mapping_device": "cpu+cuda",
+          "captures": 156,
+          "counts": {
+            "totalViews": 1720,
+            "trainViews": 1590,
+            "withheldViews": 130,
+            "withheldCaptures": 13,
+            "scoredViews": 80,
+            "maskedViews": 0,
+            "sampledCaptures": 172,
+            "registeredCaptures": 172
+          },
+          "frames": 1864,
+          "prepare_seconds": 306.314,
+          "active_seconds": 547.775,
+          "stage_seconds": {
+            "ceres_probe": 0.0,
+            "decode": 35.348,
+            "sharp_selection": 11.656,
+            "sfm_images": 10.788,
+            "factory_rig": 0.205,
+            "person_masks": 24.415,
+            "feature_extraction": 43.429,
+            "rig_configuration": 0.014,
+            "feature_matching": 12.684,
+            "mapping": 122.426,
+            "projection": 29.826,
+            "stereo": 14.618,
+            "load": 27.472,
+            "train": 177.806,
+            "evaluate": 1.767,
+            "export": 0.422,
+            "render": 9.426,
+            "process_overhead": 2.989,
+            "save_model": 3.763,
+            "viewer": 4.081,
+            "save_viewer": 1.21,
+            "reframe": 11.974,
+            "save_reframe": 0.539
+          },
+          "sfm_seconds": {
+            "pose_rotation": 5.462,
+            "pose_tracks": 2.284,
+            "pose_position": 66.209,
+            "pose_adjustment": 8.137,
+            "pose_retriangulation": 25.31
+          },
+          "device": {
+            "decode": "NVDEC",
+            "person_masks": "CUDA",
+            "feature_extraction": "CUDA",
+            "feature_matching": "CUDA",
+            "mapping": "CUDA + CPU",
+            "projection": "CPU",
+            "stereo": "CUDA + CPU",
+            "train": "CUDA",
+            "evaluate": "CUDA",
+            "render": "CUDA + CPU",
+            "reframe": "CUDA + CPU",
+            "pose_position": "CPU",
+            "pose_adjustment": "CUDA + CPU"
+          },
+          "flat_views": 0,
+          "below_mean_color": 1,
+          "textured_views": 80,
+          "projector": {
+            "a": "opencv_cpu",
+            "b": "opencv_cpu"
+          },
+          "projection_sample_seconds": {
+            "a": {
+              "cpu": 0.29548746,
+              "cuda": 0.3242904
+            },
+            "b": {
+              "cpu": 0.26659469,
+              "cuda": 0.30093706
+            }
+          },
+          "cuda_stereo_pairs": 697
+        }
+      ]
+    }
+  ],
+  "activity": {
+    "jobs": [
+      {
+        "clip": "043",
+        "section": 0,
+        "phase": "ready",
+        "start": 0.0,
+        "seconds": 14.58063269
+      },
+      {
+        "clip": "043",
+        "section": 0,
+        "phase": "trained",
+        "start": 2432.42778993,
+        "seconds": 435.74490213
+      },
+      {
+        "clip": "043",
+        "section": 1,
+        "phase": "ready",
+        "start": 75.52734041,
+        "seconds": 23.80468345
+      },
+      {
+        "clip": "043",
+        "section": 1,
+        "phase": "trained",
+        "start": 3792.43606567,
+        "seconds": 288.61491203
+      },
+      {
+        "clip": "043",
+        "section": 2,
+        "phase": "ready",
+        "start": 102.22049785,
+        "seconds": 151.4724896
+      },
+      {
+        "clip": "043",
+        "section": 2,
+        "phase": "trained",
+        "start": 4091.15522909,
+        "seconds": 325.30193806
+      },
+      {
+        "clip": "043",
+        "section": 3,
+        "phase": "ready",
+        "start": 257.58307004,
+        "seconds": 35.98263073
+      },
+      {
+        "clip": "043",
+        "section": 3,
+        "phase": "trained",
+        "start": 4718.3383069,
+        "seconds": 316.47875738
+      },
+      {
+        "clip": "043",
+        "section": 4,
+        "phase": "ready",
+        "start": 297.03811264,
+        "seconds": 166.89198685
+      },
+      {
+        "clip": "043",
+        "section": 4,
+        "phase": "trained",
+        "start": 5372.57492781,
+        "seconds": 327.22389579
+      },
+      {
+        "clip": "043",
+        "section": 5,
+        "phase": "ready",
+        "start": 465.29870391,
+        "seconds": 18.67992401
+      },
+      {
+        "clip": "043",
+        "section": 5,
+        "phase": "trained",
+        "start": 6186.19971299,
+        "seconds": 336.40111828
+      },
+      {
+        "clip": "043",
+        "section": 6,
+        "phase": "ready",
+        "start": 485.51949549,
+        "seconds": 182.68329239
+      },
+      {
+        "clip": "043",
+        "section": 6,
+        "phase": "trained",
+        "start": 6866.90892506,
+        "seconds": 309.23811269
+      },
+      {
+        "clip": "043",
+        "section": 7,
+        "phase": "ready",
+        "start": 669.10821676,
+        "seconds": 28.46399355
+      },
+      {
+        "clip": "043",
+        "section": 7,
+        "phase": "trained",
+        "start": 7516.83401561,
+        "seconds": 302.58929062
+      },
+      {
+        "clip": "043",
+        "section": 8,
+        "phase": "ready",
+        "start": 697.70240211,
+        "seconds": 18.42651677
+      },
+      {
+        "clip": "043",
+        "section": 8,
+        "phase": "trained",
+        "start": 8118.70834827,
+        "seconds": 345.78545046
+      },
+      {
+        "clip": "043",
+        "section": 9,
+        "phase": "ready",
+        "start": 716.337111,
+        "seconds": 20.68358707
+      },
+      {
+        "clip": "043",
+        "section": 9,
+        "phase": "trained",
+        "start": 8763.39694452,
+        "seconds": 324.75971007
+      },
+      {
+        "clip": "043",
+        "section": 10,
+        "phase": "ready",
+        "start": 739.7113142,
+        "seconds": 116.8283534
+      },
+      {
+        "clip": "043",
+        "section": 10,
+        "phase": "trained",
+        "start": 9503.45920348,
+        "seconds": 352.72547436
+      },
+      {
+        "clip": "043",
+        "section": 11,
+        "phase": "ready",
+        "start": 856.64072728,
+        "seconds": 130.37009788
+      },
+      {
+        "clip": "043",
+        "section": 11,
+        "phase": "trained",
+        "start": 10147.85758948,
+        "seconds": 310.09929228
+      },
+      {
+        "clip": "043",
+        "section": 12,
+        "phase": "ready",
+        "start": 989.71175504,
+        "seconds": 6.60328054
+      },
+      {
+        "clip": "043",
+        "section": 12,
+        "phase": "trained",
+        "start": 10818.76780128,
+        "seconds": 314.6372714
+      },
+      {
+        "clip": "043",
+        "section": 13,
+        "phase": "ready",
+        "start": 1023.00301528,
+        "seconds": 228.46751404
+      },
+      {
+        "clip": "043",
+        "section": 13,
+        "phase": "trained",
+        "start": 11490.49569011,
+        "seconds": 316.81231427
+      },
+      {
+        "clip": "043",
+        "section": 14,
+        "phase": "ready",
+        "start": 1279.94900727,
+        "seconds": 7.60251474
+      },
+      {
+        "clip": "043",
+        "section": 14,
+        "phase": "trained",
+        "start": 12191.39700222,
+        "seconds": 311.07308698
+      },
+      {
+        "clip": "043",
+        "section": 15,
+        "phase": "ready",
+        "start": 1312.45111489,
+        "seconds": 23.15709329
+      },
+      {
+        "clip": "043",
+        "section": 15,
+        "phase": "trained",
+        "start": 13044.06379247,
+        "seconds": 274.85729742
+      },
+      {
+        "clip": "043",
+        "section": 16,
+        "phase": "ready",
+        "start": 1590.84620452,
+        "seconds": 92.57593584
+      },
+      {
+        "clip": "043",
+        "section": 16,
+        "phase": "trained",
+        "start": 13629.57779098,
+        "seconds": 271.13293242
+      },
+      {
+        "clip": "166",
+        "section": 0,
+        "phase": "ready",
+        "start": 2013.60327673,
+        "seconds": 428.00661397
+      },
+      {
+        "clip": "166",
+        "section": 0,
+        "phase": "trained",
+        "start": 3435.95489311,
+        "seconds": 356.36304832
+      },
+      {
+        "clip": "166",
+        "section": 1,
+        "phase": "ready",
+        "start": 3739.92956901,
+        "seconds": 438.20330119
+      },
+      {
+        "clip": "166",
+        "section": 1,
+        "phase": "trained",
+        "start": 4416.45781136,
+        "seconds": 301.88000894
+      },
+      {
+        "clip": "166",
+        "section": 2,
+        "phase": "ready",
+        "start": 4178.18305302,
+        "seconds": 391.35367346
+      },
+      {
+        "clip": "166",
+        "section": 2,
+        "phase": "trained",
+        "start": 5034.81992555,
+        "seconds": 337.7541635
+      },
+      {
+        "clip": "166",
+        "section": 3,
+        "phase": "ready",
+        "start": 4569.57067823,
+        "seconds": 412.58789825
+      },
+      {
+        "clip": "166",
+        "section": 3,
+        "phase": "trained",
+        "start": 5699.79944658,
+        "seconds": 276.55147409
+      },
+      {
+        "clip": "166",
+        "section": 4,
+        "phase": "ready",
+        "start": 4982.19394064,
+        "seconds": 433.14955902
+      },
+      {
+        "clip": "166",
+        "section": 4,
+        "phase": "trained",
+        "start": 6522.60131478,
+        "seconds": 344.30531192
+      },
+      {
+        "clip": "166",
+        "section": 5,
+        "phase": "ready",
+        "start": 5415.38096595,
+        "seconds": 430.41543865
+      },
+      {
+        "clip": "166",
+        "section": 5,
+        "phase": "trained",
+        "start": 7176.14745951,
+        "seconds": 340.6856451
+      },
+      {
+        "clip": "166",
+        "section": 6,
+        "phase": "ready",
+        "start": 5845.8352406,
+        "seconds": 418.47841072
+      },
+      {
+        "clip": "166",
+        "section": 6,
+        "phase": "trained",
+        "start": 7819.42494154,
+        "seconds": 299.28293204
+      },
+      {
+        "clip": "166",
+        "section": 7,
+        "phase": "ready",
+        "start": 6264.36168408,
+        "seconds": 426.88600779
+      },
+      {
+        "clip": "166",
+        "section": 7,
+        "phase": "trained",
+        "start": 8464.49429512,
+        "seconds": 298.90082788
+      },
+      {
+        "clip": "166",
+        "section": 8,
+        "phase": "ready",
+        "start": 6691.29353046,
+        "seconds": 519.09975243
+      },
+      {
+        "clip": "166",
+        "section": 8,
+        "phase": "trained",
+        "start": 9088.15715337,
+        "seconds": 415.30135751
+      },
+      {
+        "clip": "166",
+        "section": 9,
+        "phase": "ready",
+        "start": 7210.43221545,
+        "seconds": 466.94253731
+      },
+      {
+        "clip": "166",
+        "section": 9,
+        "phase": "trained",
+        "start": 9856.18535376,
+        "seconds": 291.67164135
+      },
+      {
+        "clip": "166",
+        "section": 10,
+        "phase": "ready",
+        "start": 7677.41609836,
+        "seconds": 521.87276793
+      },
+      {
+        "clip": "166",
+        "section": 10,
+        "phase": "trained",
+        "start": 10457.95755506,
+        "seconds": 360.80979252
+      },
+      {
+        "clip": "166",
+        "section": 11,
+        "phase": "ready",
+        "start": 8199.3295877,
+        "seconds": 439.17398739
+      },
+      {
+        "clip": "166",
+        "section": 11,
+        "phase": "trained",
+        "start": 11133.40593433,
+        "seconds": 357.08925247
+      },
+      {
+        "clip": "166",
+        "section": 12,
+        "phase": "ready",
+        "start": 8638.5525229,
+        "seconds": 405.90279794
+      },
+      {
+        "clip": "166",
+        "section": 12,
+        "phase": "trained",
+        "start": 11807.30856228,
+        "seconds": 384.0877111
+      },
+      {
+        "clip": "166",
+        "section": 13,
+        "phase": "ready",
+        "start": 9044.51069021,
+        "seconds": 501.21153092
+      },
+      {
+        "clip": "166",
+        "section": 13,
+        "phase": "trained",
+        "start": 12502.47059774,
+        "seconds": 319.23909402
+      },
+      {
+        "clip": "166",
+        "section": 14,
+        "phase": "ready",
+        "start": 9545.77030802,
+        "seconds": 479.42450094
+      },
+      {
+        "clip": "166",
+        "section": 14,
+        "phase": "trained",
+        "start": 13318.92157793,
+        "seconds": 310.65573144
+      },
+      {
+        "clip": "166",
+        "section": 15,
+        "phase": "ready",
+        "start": 10025.23059106,
+        "seconds": 374.72694278
+      },
+      {
+        "clip": "166",
+        "section": 15,
+        "phase": "trained",
+        "start": 13900.71119308,
+        "seconds": 283.48667884
+      },
+      {
+        "clip": "166",
+        "section": 16,
+        "phase": "ready",
+        "start": 10399.99780941,
+        "seconds": 403.66490388
+      },
+      {
+        "clip": "166",
+        "section": 16,
+        "phase": "trained",
+        "start": 14193.29463077,
+        "seconds": 289.76199055
+      },
+      {
+        "clip": "166",
+        "section": 17,
+        "phase": "ready",
+        "start": 10803.69668031,
+        "seconds": 378.35726857
+      },
+      {
+        "clip": "166",
+        "section": 17,
+        "phase": "trained",
+        "start": 14492.81534457,
+        "seconds": 317.75160599
+      },
+      {
+        "clip": "166",
+        "section": 18,
+        "phase": "ready",
+        "start": 11182.10060883,
+        "seconds": 353.62469649
+      },
+      {
+        "clip": "166",
+        "section": 18,
+        "phase": "trained",
+        "start": 14819.89302921,
+        "seconds": 289.26708841
+      },
+      {
+        "clip": "166",
+        "section": 19,
+        "phase": "ready",
+        "start": 11535.76470876,
+        "seconds": 418.20959353
+      },
+      {
+        "clip": "166",
+        "section": 19,
+        "phase": "trained",
+        "start": 15118.01507974,
+        "seconds": 359.93263793
+      },
+      {
+        "clip": "166",
+        "section": 20,
+        "phase": "ready",
+        "start": 11954.05129337,
+        "seconds": 358.92764926
+      },
+      {
+        "clip": "166",
+        "section": 20,
+        "phase": "trained",
+        "start": 15486.69662809,
+        "seconds": 259.06281734
+      },
+      {
+        "clip": "166",
+        "section": 21,
+        "phase": "ready",
+        "start": 12313.02657557,
+        "seconds": 363.86173153
+      },
+      {
+        "clip": "166",
+        "section": 21,
+        "phase": "trained",
+        "start": 15754.53748488,
+        "seconds": 278.57781816
+      },
+      {
+        "clip": "166",
+        "section": 22,
+        "phase": "ready",
+        "start": 12676.92853904,
+        "seconds": 306.32533455
+      },
+      {
+        "clip": "166",
+        "section": 22,
+        "phase": "trained",
+        "start": 16042.57025266,
+        "seconds": 219.88205242
+      }
+    ],
+    "duration": 16262.45230508,
+    "occupied": 14823.512,
+    "ready": 10937.681,
+    "trained": 12755.776,
+    "overlap": 8869.945
+  },
+  "paired": [
+    {
+      "steps": 8000,
+      "size": 960,
+      "matched_views": 80,
+      "train_views": 1620,
+      "same_order": true,
+      "optimization_seconds": {
+        "mlx": 760.813957,
+        "cuda": 107.20343542
+      },
+      "quality": {
+        "mlx": {
+          "final_psnr": 23.75019253,
+          "final_ssim": 0.64965678
+        },
+        "cuda": {
+          "final_psnr": 22.59726002,
+          "final_ssim": 0.64500993
+        }
+      },
+      "gaussians": {
+        "mlx": 504565,
+        "cuda": 709357
+      },
+      "cuda_concurrent_work": false,
+      "cuda_minus_mlx": {
+        "psnr_delta_db": {
+          "mean": -1.1529325,
+          "median": -0.70148968,
+          "positive_views": 16,
+          "equal_capture_weight_mean": -1.15729414
+        },
+        "ssim_delta": {
+          "mean": -0.00464685,
+          "median": -0.00390214,
+          "positive_views": 32,
+          "equal_capture_weight_mean": -0.00462707
+        }
+      },
+      "devices": {
+        "mlx": "Apple M3 Pro",
+        "cuda": "NVIDIA A100-SXM4-40GB"
+      },
+      "clip": "043",
+      "section": 0,
+      "captures": 175,
+      "pixels": 58497870,
+      "withheld": 130,
+      "held_times": 13,
+      "speedup": 7.09691769
+    },
+    {
+      "steps": 8000,
+      "size": 960,
+      "matched_views": 80,
+      "train_views": 1590,
+      "same_order": true,
+      "optimization_seconds": {
+        "mlx": 664.57260121,
+        "cuda": 95.42557037
+      },
+      "quality": {
+        "mlx": {
+          "final_psnr": 20.4537436,
+          "final_ssim": 0.54170251
+        },
+        "cuda": {
+          "final_psnr": 19.67906126,
+          "final_ssim": 0.53855783
+        }
+      },
+      "gaussians": {
+        "mlx": 533417,
+        "cuda": 698353
+      },
+      "cuda_concurrent_work": false,
+      "cuda_minus_mlx": {
+        "psnr_delta_db": {
+          "mean": -0.77468234,
+          "median": -0.2624813,
+          "positive_views": 21,
+          "equal_capture_weight_mean": -0.76752813
+        },
+        "ssim_delta": {
+          "mean": -0.00314468,
+          "median": -0.00220177,
+          "positive_views": 34,
+          "equal_capture_weight_mean": -0.00293305
+        }
+      },
+      "devices": {
+        "mlx": "Apple M3 Pro",
+        "cuda": "NVIDIA A100-SXM4-40GB"
+      },
+      "clip": "166",
+      "section": 0,
+      "captures": 172,
+      "pixels": 49504451,
+      "withheld": 130,
+      "held_times": 13,
+      "speedup": 6.96430316
+    },
+    {
+      "steps": 16000,
+      "size": 960,
+      "matched_views": 80,
+      "train_views": 1620,
+      "same_order": true,
+      "optimization_seconds": {
+        "mlx": 1650.6585245,
+        "cuda": 338.53208436
+      },
+      "quality": {
+        "mlx": {
+          "final_psnr": 24.18617551,
+          "final_ssim": 0.67166321
+        },
+        "cuda": {
+          "final_psnr": 24.35329947,
+          "final_ssim": 0.6819977
+        }
+      },
+      "gaussians": {
+        "mlx": 543433,
+        "cuda": 987036
+      },
+      "cuda_concurrent_work": true,
+      "cuda_minus_mlx": {
+        "psnr_delta_db": {
+          "mean": 0.16712396,
+          "median": 0.22736419,
+          "positive_views": 58,
+          "equal_capture_weight_mean": 0.16549714
+        },
+        "ssim_delta": {
+          "mean": 0.01033449,
+          "median": 0.01244962,
+          "positive_views": 72,
+          "equal_capture_weight_mean": 0.0103251
+        }
+      },
+      "devices": {
+        "mlx": "Apple M3 Pro",
+        "cuda": "NVIDIA A100-SXM4-40GB"
+      },
+      "clip": "043",
+      "section": 0,
+      "captures": 175,
+      "pixels": 58497870,
+      "withheld": 130,
+      "held_times": 13,
+      "speedup": 4.87592935,
+      "initial_points": 150614,
+      "pooled": {
+        "mlx": {
+          "valid_pixels": 58497870,
+          "pooled_psnr_db": 23.96723721,
+          "pixel_weighted_ssim": 0.67378665
+        },
+        "cuda": {
+          "valid_pixels": 58497870,
+          "pooled_psnr_db": 23.95884586,
+          "pixel_weighted_ssim": 0.68429857
+        }
+      },
+      "by_capture": [
+        {
+          "time": 3.003,
+          "views": 6,
+          "psnr_delta_db": 0.08423649,
+          "ssim_delta": 0.00700359
+        },
+        {
+          "time": 9.5095,
+          "views": 6,
+          "psnr_delta_db": 0.17759963,
+          "ssim_delta": 0.00591982
+        },
+        {
+          "time": 16.016,
+          "views": 6,
+          "psnr_delta_db": 0.02961927,
+          "ssim_delta": 0.0055667
+        },
+        {
+          "time": 22.75606667,
+          "views": 7,
+          "psnr_delta_db": 0.00636004,
+          "ssim_delta": 0.00781077
+        },
+        {
+          "time": 29.029,
+          "views": 7,
+          "psnr_delta_db": 0.45478004,
+          "ssim_delta": 0.01359121
+        },
+        {
+          "time": 35.76906667,
+          "views": 6,
+          "psnr_delta_db": 0.53693078,
+          "ssim_delta": 0.01222683
+        },
+        {
+          "time": 42.00863333,
+          "views": 6,
+          "psnr_delta_db": 0.32018818,
+          "ssim_delta": 0.01525371
+        },
+        {
+          "time": 48.51513333,
+          "views": 6,
+          "psnr_delta_db": 0.57918576,
+          "ssim_delta": 0.01189093
+        },
+        {
+          "time": 55.2552,
+          "views": 6,
+          "psnr_delta_db": 0.31381732,
+          "ssim_delta": 0.01358111
+        },
+        {
+          "time": 61.52813333,
+          "views": 6,
+          "psnr_delta_db": 0.28489264,
+          "ssim_delta": 0.01403332
+        },
+        {
+          "time": 68.00126667,
+          "views": 6,
+          "psnr_delta_db": 0.35682876,
+          "ssim_delta": 0.0112614
+        },
+        {
+          "time": 74.50776667,
+          "views": 6,
+          "psnr_delta_db": 0.00134268,
+          "ssim_delta": 0.01329546
+        },
+        {
+          "time": 81.2812,
+          "views": 6,
+          "psnr_delta_db": -0.99431877,
+          "ssim_delta": 0.0027914
+        }
+      ]
+    },
+    {
+      "steps": 16000,
+      "size": 960,
+      "matched_views": 80,
+      "train_views": 1590,
+      "same_order": true,
+      "optimization_seconds": {
+        "mlx": 1521.72382075,
+        "cuda": 302.06405946
+      },
+      "quality": {
+        "mlx": {
+          "final_psnr": 20.81818354,
+          "final_ssim": 0.55840121
+        },
+        "cuda": {
+          "final_psnr": 20.99166447,
+          "final_ssim": 0.5726605
+        }
+      },
+      "gaussians": {
+        "mlx": 540966,
+        "cuda": 955414
+      },
+      "cuda_concurrent_work": true,
+      "cuda_minus_mlx": {
+        "psnr_delta_db": {
+          "mean": 0.17348092,
+          "median": 0.12674555,
+          "positive_views": 49,
+          "equal_capture_weight_mean": 0.17626953
+        },
+        "ssim_delta": {
+          "mean": 0.01425929,
+          "median": 0.01293349,
+          "positive_views": 67,
+          "equal_capture_weight_mean": 0.01434404
+        }
+      },
+      "devices": {
+        "mlx": "Apple M3 Pro",
+        "cuda": "NVIDIA A100-SXM4-40GB"
+      },
+      "clip": "166",
+      "section": 0,
+      "captures": 172,
+      "pixels": 49504451,
+      "withheld": 130,
+      "held_times": 13,
+      "speedup": 5.037752,
+      "initial_points": 123176,
+      "pooled": {
+        "mlx": {
+          "valid_pixels": 49504451,
+          "pooled_psnr_db": 19.3871985,
+          "pixel_weighted_ssim": 0.57999003
+        },
+        "cuda": {
+          "valid_pixels": 49504451,
+          "pooled_psnr_db": 19.50909256,
+          "pixel_weighted_ssim": 0.59428413
+        }
+      },
+      "by_capture": [
+        {
+          "time": 3.003,
+          "views": 6,
+          "psnr_delta_db": -0.00728347,
+          "ssim_delta": 0.01191698
+        },
+        {
+          "time": 9.5095,
+          "views": 6,
+          "psnr_delta_db": 0.40691334,
+          "ssim_delta": 0.01124071
+        },
+        {
+          "time": 16.016,
+          "views": 6,
+          "psnr_delta_db": -0.13697112,
+          "ssim_delta": 0.00957573
+        },
+        {
+          "time": 22.5225,
+          "views": 7,
+          "psnr_delta_db": -0.08350378,
+          "ssim_delta": 0.00725549
+        },
+        {
+          "time": 29.26256667,
+          "views": 7,
+          "psnr_delta_db": 0.21295446,
+          "ssim_delta": 0.01465293
+        },
+        {
+          "time": 35.76906667,
+          "views": 6,
+          "psnr_delta_db": 0.46277292,
+          "ssim_delta": 0.02334326
+        },
+        {
+          "time": 42.27556667,
+          "views": 6,
+          "psnr_delta_db": 0.46016912,
+          "ssim_delta": 0.01931785
+        },
+        {
+          "time": 48.78206667,
+          "views": 6,
+          "psnr_delta_db": 0.01028853,
+          "ssim_delta": 0.01326116
+        },
+        {
+          "time": 55.2552,
+          "views": 6,
+          "psnr_delta_db": 0.05225345,
+          "ssim_delta": 0.0155388
+        },
+        {
+          "time": 61.52813333,
+          "views": 6,
+          "psnr_delta_db": 0.09420166,
+          "ssim_delta": 0.0032254
+        },
+        {
+          "time": 68.2682,
+          "views": 6,
+          "psnr_delta_db": 0.25715681,
+          "ssim_delta": 0.01162977
+        },
+        {
+          "time": 74.7747,
+          "views": 6,
+          "psnr_delta_db": 0.08496721,
+          "ssim_delta": 0.01873162
+        },
+        {
+          "time": 81.2812,
+          "views": 6,
+          "psnr_delta_db": 0.47758475,
+          "ssim_delta": 0.02678276
+        }
+      ]
+    },
+    {
+      "steps": 16000,
+      "size": 960,
+      "matched_views": 80,
+      "train_views": 1850,
+      "same_order": true,
+      "optimization_seconds": {
+        "mlx": 1840.15626608,
+        "cuda": 263.16883045
+      },
+      "quality": {
+        "mlx": {
+          "final_psnr": 22.35011927,
+          "final_ssim": 0.62753789
+        },
+        "cuda": {
+          "final_psnr": 22.46534252,
+          "final_ssim": 0.63931701
+        }
+      },
+      "gaussians": {
+        "mlx": 550085,
+        "cuda": 1000119
+      },
+      "cuda_concurrent_work": true,
+      "cuda_minus_mlx": {
+        "psnr_delta_db": {
+          "mean": 0.11522326,
+          "median": 0.28562925,
+          "positive_views": 54,
+          "equal_capture_weight_mean": 0.10389434
+        },
+        "ssim_delta": {
+          "mean": 0.01177913,
+          "median": 0.01401788,
+          "positive_views": 66,
+          "equal_capture_weight_mean": 0.01156923
+        }
+      },
+      "devices": {
+        "mlx": "Apple M3 Pro",
+        "cuda": "NVIDIA A100-SXM4-40GB"
+      },
+      "clip": "043",
+      "section": 8,
+      "captures": 200,
+      "pixels": 58147809,
+      "withheld": 150,
+      "held_times": 15,
+      "speedup": 6.99230324,
+      "initial_points": 145267,
+      "pooled": {
+        "mlx": {
+          "valid_pixels": 58147809,
+          "pooled_psnr_db": 21.85550909,
+          "pixel_weighted_ssim": 0.63125115
+        },
+        "cuda": {
+          "valid_pixels": 58147809,
+          "pooled_psnr_db": 21.20365624,
+          "pixel_weighted_ssim": 0.64258929
+        }
+      },
+      "by_capture": [
+        {
+          "time": 594.76083333,
+          "views": 5,
+          "psnr_delta_db": 0.32055642,
+          "ssim_delta": 0.02031169
+        },
+        {
+          "time": 601.0004,
+          "views": 6,
+          "psnr_delta_db": 0.88242759,
+          "ssim_delta": 0.02266051
+        },
+        {
+          "time": 607.77383333,
+          "views": 5,
+          "psnr_delta_db": 1.38098327,
+          "ssim_delta": 0.0214697
+        },
+        {
+          "time": 614.28033333,
+          "views": 5,
+          "psnr_delta_db": 1.2252187,
+          "ssim_delta": 0.01431922
+        },
+        {
+          "time": 620.5199,
+          "views": 5,
+          "psnr_delta_db": 0.8489601,
+          "ssim_delta": 0.01186262
+        },
+        {
+          "time": 627.0264,
+          "views": 6,
+          "psnr_delta_db": 0.22167155,
+          "ssim_delta": 0.01361306
+        },
+        {
+          "time": 633.76646667,
+          "views": 6,
+          "psnr_delta_db": -0.22970155,
+          "ssim_delta": -0.00147681
+        },
+        {
+          "time": 640.00603333,
+          "views": 5,
+          "psnr_delta_db": -1.75371955,
+          "ssim_delta": -0.02139415
+        },
+        {
+          "time": 646.51253333,
+          "views": 5,
+          "psnr_delta_db": -2.14792498,
+          "ssim_delta": -0.01311512
+        },
+        {
+          "time": 653.01903333,
+          "views": 5,
+          "psnr_delta_db": 0.26297562,
+          "ssim_delta": 0.01567485
+        },
+        {
+          "time": 659.7591,
+          "views": 5,
+          "psnr_delta_db": 0.75590716,
+          "ssim_delta": 0.02476954
+        },
+        {
+          "time": 666.2656,
+          "views": 5,
+          "psnr_delta_db": 0.88012401,
+          "ssim_delta": 0.02238319
+        },
+        {
+          "time": 672.50516667,
+          "views": 6,
+          "psnr_delta_db": 0.84076703,
+          "ssim_delta": 0.03401947
+        },
+        {
+          "time": 679.01166667,
+          "views": 5,
+          "psnr_delta_db": -1.64045071,
+          "ssim_delta": 0.00261871
+        },
+        {
+          "time": 685.75173333,
+          "views": 6,
+          "psnr_delta_db": -0.28937959,
+          "ssim_delta": 0.0058219
+        }
+      ]
+    },
+    {
+      "steps": 16000,
+      "size": 960,
+      "matched_views": 80,
+      "train_views": 1740,
+      "same_order": true,
+      "optimization_seconds": {
+        "mlx": 1721.50611154,
+        "cuda": 293.52658304
+      },
+      "quality": {
+        "mlx": {
+          "final_psnr": 21.8238416,
+          "final_ssim": 0.53975918
+        },
+        "cuda": {
+          "final_psnr": 22.0941543,
+          "final_ssim": 0.56251313
+        }
+      },
+      "gaussians": {
+        "mlx": 540898,
+        "cuda": 928003
+      },
+      "cuda_concurrent_work": true,
+      "cuda_minus_mlx": {
+        "psnr_delta_db": {
+          "mean": 0.2703127,
+          "median": 0.2069195,
+          "positive_views": 63,
+          "equal_capture_weight_mean": 0.27216633
+        },
+        "ssim_delta": {
+          "mean": 0.02275396,
+          "median": 0.01679045,
+          "positive_views": 72,
+          "equal_capture_weight_mean": 0.02264728
+        }
+      },
+      "devices": {
+        "mlx": "Apple M3 Pro",
+        "cuda": "NVIDIA A100-SXM4-40GB"
+      },
+      "clip": "166",
+      "section": 11,
+      "captures": 189,
+      "pixels": 53906532,
+      "withheld": 150,
+      "held_times": 15,
+      "speedup": 5.864907,
+      "initial_points": 193045,
+      "pooled": {
+        "mlx": {
+          "valid_pixels": 53906532,
+          "pooled_psnr_db": 20.8799734,
+          "pixel_weighted_ssim": 0.55249292
+        },
+        "cuda": {
+          "valid_pixels": 53906532,
+          "pooled_psnr_db": 21.1090844,
+          "pixel_weighted_ssim": 0.57456873
+        }
+      },
+      "by_capture": [
+        {
+          "time": 854.52033333,
+          "views": 5,
+          "psnr_delta_db": 0.12158178,
+          "ssim_delta": 0.02709848
+        },
+        {
+          "time": 861.02683333,
+          "views": 6,
+          "psnr_delta_db": 0.17690709,
+          "ssim_delta": 0.02026265
+        },
+        {
+          "time": 867.53333333,
+          "views": 5,
+          "psnr_delta_db": 0.19168853,
+          "ssim_delta": 0.01678485
+        },
+        {
+          "time": 874.00646667,
+          "views": 5,
+          "psnr_delta_db": 0.52859248,
+          "ssim_delta": 0.01461954
+        },
+        {
+          "time": 880.7799,
+          "views": 5,
+          "psnr_delta_db": 0.29906939,
+          "ssim_delta": 0.01840687
+        },
+        {
+          "time": 887.25303333,
+          "views": 6,
+          "psnr_delta_db": 0.0286432,
+          "ssim_delta": 0.0206135
+        },
+        {
+          "time": 893.52596667,
+          "views": 6,
+          "psnr_delta_db": 0.53290093,
+          "ssim_delta": 0.0487659
+        },
+        {
+          "time": 900.03246667,
+          "views": 5,
+          "psnr_delta_db": 0.44087803,
+          "ssim_delta": 0.02635498
+        },
+        {
+          "time": 906.5056,
+          "views": 5,
+          "psnr_delta_db": 0.01730614,
+          "ssim_delta": 0.01812522
+        },
+        {
+          "time": 913.0121,
+          "views": 5,
+          "psnr_delta_db": 0.33281229,
+          "ssim_delta": 0.02512242
+        },
+        {
+          "time": 919.75216667,
+          "views": 5,
+          "psnr_delta_db": 0.55351359,
+          "ssim_delta": 0.03548261
+        },
+        {
+          "time": 926.25866667,
+          "views": 5,
+          "psnr_delta_db": -0.06145707,
+          "ssim_delta": 0.01484532
+        },
+        {
+          "time": 932.5316,
+          "views": 6,
+          "psnr_delta_db": 0.24075861,
+          "ssim_delta": 0.01628551
+        },
+        {
+          "time": 939.27166667,
+          "views": 5,
+          "psnr_delta_db": 0.44596925,
+          "ssim_delta": 0.02109841
+        },
+        {
+          "time": 945.77816667,
+          "views": 6,
+          "psnr_delta_db": 0.23333079,
+          "ssim_delta": 0.01584295
+        }
+      ]
+    }
+  ],
+  "solvers": [
+    {
+      "clip": "008",
+      "window": "000",
+      "mode": "joint",
+      "native": {
+        "frames": 104,
+        "points": 21421,
+        "observations": 106258,
+        "seconds": 51.66917665,
+        "error_px": 0.72972783
+      },
+      "candidate": {
+        "frames": 104,
+        "points": 23667,
+        "observations": 110721,
+        "seconds": 20.10430947,
+        "error_px": 0.67900558
+      },
+      "passed": true,
+      "comparison": {
+        "common_views": 208,
+        "center_p95_fraction_of_span": 3.693e-05,
+        "rotation_p95_deg": 0.0060028,
+        "passed": true,
+        "checks": {
+          "coverage": true,
+          "points": true,
+          "observations": true,
+          "reprojection": true,
+          "centers": true,
+          "rotations": true
+        }
+      },
+      "speedup": 2.57005478
+    },
+    {
+      "clip": "166",
+      "window": "000",
+      "mode": "ba",
+      "native": {
+        "frames": 172,
+        "points": 44396,
+        "observations": 297729,
+        "seconds": 271.31391308,
+        "error_px": 0.57472397
+      },
+      "candidate": {
+        "frames": 172,
+        "points": 44431,
+        "observations": 297759,
+        "seconds": 191.36323307,
+        "error_px": 0.57516209
+      },
+      "passed": true,
+      "comparison": {
+        "common_views": 344,
+        "center_p95_fraction_of_span": 0.0007138,
+        "rotation_p95_deg": 0.20833761,
+        "passed": true,
+        "checks": {
+          "coverage": true,
+          "points": true,
+          "observations": true,
+          "reprojection": true,
+          "centers": true,
+          "rotations": true
+        }
+      },
+      "speedup": 1.41779541
+    },
+    {
+      "clip": "166",
+      "window": "001",
+      "mode": "ba",
+      "native": {
+        "frames": 189,
+        "points": 62347,
+        "observations": 428918,
+        "seconds": 385.92233858,
+        "error_px": 0.60905738
+      },
+      "candidate": {
+        "frames": 189,
+        "points": 62370,
+        "observations": 428652,
+        "seconds": 309.93284199,
+        "error_px": 0.60918568
+      },
+      "passed": true,
+      "comparison": {
+        "common_views": 378,
+        "center_p95_fraction_of_span": 0.00031992,
+        "rotation_p95_deg": 0.0108847,
+        "passed": true,
+        "checks": {
+          "coverage": true,
+          "points": true,
+          "observations": true,
+          "reprojection": true,
+          "centers": true,
+          "rotations": true
+        }
+      },
+      "speedup": 1.24518052
+    },
+    {
+      "clip": "166",
+      "window": "000",
+      "mode": "bounded",
+      "native": {
+        "frames": 172,
+        "points": 44396,
+        "observations": 297729,
+        "seconds": 271.31391308,
+        "error_px": 0.57472397
+      },
+      "candidate": {
+        "frames": 172,
+        "points": 44424,
+        "observations": 297711,
+        "seconds": 127.1426553,
+        "error_px": 0.57514962
+      },
+      "passed": true,
+      "comparison": {
+        "common_views": 344,
+        "center_p95_fraction_of_span": 0.00055472,
+        "rotation_p95_deg": 0.16765496,
+        "passed": true,
+        "checks": {
+          "coverage": true,
+          "points": true,
+          "observations": true,
+          "reprojection": true,
+          "centers": true,
+          "rotations": true
+        }
+      },
+      "speedup": 2.13393304
+    },
+    {
+      "clip": "166",
+      "window": "001",
+      "mode": "bounded",
+      "native": {
+        "frames": 189,
+        "points": 62326,
+        "observations": 428795,
+        "seconds": 363.00895686,
+        "error_px": 0.60899058
+      },
+      "candidate": {
+        "frames": 189,
+        "points": 61987,
+        "observations": 428493,
+        "seconds": 162.2388017,
+        "error_px": 0.60676977
+      },
+      "passed": false,
+      "comparison": {
+        "common_views": 378,
+        "center_p95_fraction_of_span": 0.00234443,
+        "rotation_p95_deg": 0.72807017,
+        "passed": false,
+        "checks": {
+          "coverage": true,
+          "points": true,
+          "observations": true,
+          "reprojection": true,
+          "centers": true,
+          "rotations": false
+        }
+      },
+      "speedup": 2.23749777
+    },
+    {
+      "clip": "166",
+      "window": "000",
+      "mode": "consensus",
+      "native": {
+        "frames": 172,
+        "points": 44405,
+        "observations": 297769,
+        "seconds": 326.27047323,
+        "error_px": 0.57496283
+      },
+      "candidate": {
+        "frames": 172,
+        "points": 44416,
+        "observations": 297594,
+        "seconds": 116.38689711,
+        "error_px": 0.57520229
+      },
+      "repeats": [
+        {
+          "frames": 172,
+          "points": 44432,
+          "observations": 297868,
+          "seconds": 113.00771807,
+          "error_px": 0.57511286,
+          "positioning_seconds": 4.95402545,
+          "comparison": {
+            "common_views": 344,
+            "center_p95_fraction_of_span": 0.000786,
+            "rotation_p95_deg": 0.18765688,
+            "passed": true,
+            "checks": {
+              "coverage": true,
+              "points": true,
+              "observations": true,
+              "reprojection": true,
+              "centers": true,
+              "rotations": true
+            }
+          }
+        },
+        {
+          "frames": 172,
+          "points": 44416,
+          "observations": 297594,
+          "seconds": 119.76607615,
+          "error_px": 0.57520229,
+          "positioning_seconds": 9.13061728,
+          "comparison": {
+            "common_views": 344,
+            "center_p95_fraction_of_span": 0.00031778,
+            "rotation_p95_deg": 0.03504893,
+            "passed": true,
+            "checks": {
+              "coverage": true,
+              "points": true,
+              "observations": true,
+              "reprojection": true,
+              "centers": true,
+              "rotations": true
+            }
+          }
+        }
+      ],
+      "comparison": {
+        "rotation_p95_deg": 0.18765688,
+        "center_p95_fraction_of_span": 0.000786,
+        "passed": true
+      },
+      "speedup": 2.8033265,
+      "passed": true,
+      "reused_native_trial": true
+    },
+    {
+      "clip": "166",
+      "window": "001",
+      "mode": "consensus",
+      "native": {
+        "frames": 189,
+        "points": 62360,
+        "observations": 428971,
+        "seconds": 422.8055664,
+        "error_px": 0.60904841
+      },
+      "candidate": {
+        "frames": 189,
+        "points": 62328,
+        "observations": 428583,
+        "seconds": 135.3047295,
+        "error_px": 0.60928163
+      },
+      "repeats": [
+        {
+          "frames": 189,
+          "points": 62328,
+          "observations": 428583,
+          "seconds": 132.20584896,
+          "error_px": 0.60892494,
+          "positioning_seconds": 5.98342817,
+          "comparison": {
+            "common_views": 378,
+            "center_p95_fraction_of_span": 0.00033622,
+            "rotation_p95_deg": 0.01475311,
+            "passed": true,
+            "checks": {
+              "coverage": true,
+              "points": true,
+              "observations": true,
+              "reprojection": true,
+              "centers": true,
+              "rotations": true
+            }
+          }
+        },
+        {
+          "frames": 189,
+          "points": 62383,
+          "observations": 428710,
+          "seconds": 138.40361004,
+          "error_px": 0.60928163,
+          "positioning_seconds": 9.99691046,
+          "comparison": {
+            "common_views": 378,
+            "center_p95_fraction_of_span": 0.00029589,
+            "rotation_p95_deg": 0.01359411,
+            "passed": true,
+            "checks": {
+              "coverage": true,
+              "points": true,
+              "observations": true,
+              "reprojection": true,
+              "centers": true,
+              "rotations": true
+            }
+          }
+        }
+      ],
+      "comparison": {
+        "rotation_p95_deg": 0.01475311,
+        "center_p95_fraction_of_span": 0.00033622,
+        "passed": true
+      },
+      "speedup": 3.12483952,
+      "passed": true,
+      "reused_native_trial": true
+    },
+    {
+      "clip": "166",
+      "window": "021",
+      "mode": "consensus",
+      "native": {
+        "frames": 189,
+        "points": 32344,
+        "observations": 168894,
+        "seconds": 177.0978361,
+        "error_px": 0.63594757
+      },
+      "candidate": {
+        "frames": 189,
+        "points": 32225,
+        "observations": 168693,
+        "seconds": 70.25039448,
+        "error_px": 0.63501207
+      },
+      "repeats": [
+        {
+          "frames": 189,
+          "points": 32225,
+          "observations": 168693,
+          "seconds": 69.84227889,
+          "error_px": 0.63384158,
+          "positioning_seconds": 6.97650384,
+          "comparison": {
+            "common_views": 378,
+            "center_p95_fraction_of_span": 0.00201097,
+            "rotation_p95_deg": 1.4147572,
+            "passed": false,
+            "checks": {
+              "coverage": true,
+              "points": true,
+              "observations": true,
+              "reprojection": true,
+              "centers": true,
+              "rotations": false
+            }
+          }
+        },
+        {
+          "frames": 189,
+          "points": 32330,
+          "observations": 168898,
+          "seconds": 70.65851007,
+          "error_px": 0.63501207,
+          "positioning_seconds": 6.74414075,
+          "comparison": {
+            "common_views": 378,
+            "center_p95_fraction_of_span": 0.00077032,
+            "rotation_p95_deg": 0.1642702,
+            "passed": true,
+            "checks": {
+              "coverage": true,
+              "points": true,
+              "observations": true,
+              "reprojection": true,
+              "centers": true,
+              "rotations": true
+            }
+          }
+        }
+      ],
+      "comparison": {
+        "rotation_p95_deg": 1.4147572,
+        "center_p95_fraction_of_span": 0.00201097,
+        "passed": false
+      },
+      "speedup": 2.52095148,
+      "passed": false,
+      "reused_native_trial": false
+    },
+    {
+      "clip": "166",
+      "window": "021",
+      "mode": "ba",
+      "native": {
+        "frames": 189,
+        "points": 32344,
+        "observations": 168894,
+        "seconds": 177.0978361,
+        "error_px": 0.63594757
+      },
+      "candidate": {
+        "frames": 189,
+        "points": 32321,
+        "observations": 168879,
+        "seconds": 137.94438511,
+        "error_px": 0.63599364
+      },
+      "repeats": [
+        {
+          "frames": 189,
+          "points": 32321,
+          "observations": 168879,
+          "seconds": 142.14458857,
+          "error_px": 0.63599364,
+          "positioning_seconds": null,
+          "comparison": {
+            "common_views": 378,
+            "center_p95_fraction_of_span": 0.00114684,
+            "rotation_p95_deg": 0.17736232,
+            "passed": true,
+            "checks": {
+              "coverage": true,
+              "points": true,
+              "observations": true,
+              "reprojection": true,
+              "centers": true,
+              "rotations": true
+            }
+          }
+        },
+        {
+          "frames": 189,
+          "points": 32322,
+          "observations": 168925,
+          "seconds": 133.74418164,
+          "error_px": 0.63491372,
+          "positioning_seconds": null,
+          "comparison": {
+            "common_views": 378,
+            "center_p95_fraction_of_span": 0.00084366,
+            "rotation_p95_deg": 0.26823025,
+            "passed": true,
+            "checks": {
+              "coverage": true,
+              "points": true,
+              "observations": true,
+              "reprojection": true,
+              "centers": true,
+              "rotations": true
+            }
+          }
+        }
+      ],
+      "comparison": {
+        "rotation_p95_deg": 0.26823025,
+        "center_p95_fraction_of_span": 0.00114684,
+        "passed": true
+      },
+      "speedup": 1.28383505,
+      "passed": true,
+      "reused_native_trial": true
+    }
+  ],
+  "saved_alignment": [
+    {
+      "captures": 172,
+      "center_p95_fraction_of_span": 0.00066017,
+      "rotation_p95_deg": 0.16074661,
+      "relative_rotation_p95_deg": 0.00795559,
+      "window": "000",
+      "clip": "166",
+      "device": "cpu",
+      "error_px": 0.57473364
+    },
+    {
+      "captures": 189,
+      "center_p95_fraction_of_span": 0.0002513,
+      "rotation_p95_deg": 0.01288141,
+      "relative_rotation_p95_deg": 0.00623417,
+      "window": "001",
+      "clip": "166",
+      "device": "cpu+cuda",
+      "error_px": 0.60997798
+    },
+    {
+      "captures": 189,
+      "center_p95_fraction_of_span": 0.00103639,
+      "rotation_p95_deg": 0.20888889,
+      "relative_rotation_p95_deg": 0.01279657,
+      "window": "021",
+      "clip": "166",
+      "device": "cpu+cuda",
+      "error_px": 0.63556204
+    }
+  ],
+  "preparation_trial": {
+    "clip": "166",
+    "window": "011",
+    "identical_images": 1890,
+    "identical_masks": 1890,
+    "exposures": 189,
+    "views": 1890,
+    "baseline": 461.005,
+    "auto": 416.974,
+    "speedup": 1.10559651,
+    "stages": {
+      "ceres_probe": [
+        0.61,
+        0.585
+      ],
+      "decode": [
+        30.834,
+        31.171
+      ],
+      "sharp_selection": [
+        9.275,
+        9.257
+      ],
+      "sfm_images": [
+        9.78,
+        9.83
+      ],
+      "factory_rig": [
+        0.187,
+        0.19
+      ],
+      "person_masks": [
+        22.6,
+        10.353
+      ],
+      "feature_extraction": [
+        23.508,
+        47.87
+      ],
+      "rig_configuration": [
+        0.015,
+        0.022
+      ],
+      "feature_matching": [
+        15.795,
+        17.662
+      ],
+      "mapping": [
+        278.686,
+        233.171
+      ],
+      "projection": [
+        42.786,
+        40.012
+      ],
+      "stereo": [
+        25.409,
+        15.34
+      ]
+    },
+    "reprojection_px": [
+      0.63378981,
+      0.63774515
+    ],
+    "comparison": {
+      "captures": 189,
+      "center_p95_fraction_of_span": 2.711e-05,
+      "rotation_p95_deg": 0.01259757,
+      "relative_rotation_p95_deg": 0.01376477
+    },
+    "cuda_pairs": 753
+  },
+  "masks": {
+    "serial": 22.55777705,
+    "pipeline": 11.61420638,
+    "speedup": 1.94225729,
+    "images": 376,
+    "masks": 752,
+    "trials": [
+      {
+        "mode": "off",
+        "elapsed": 22.54734466,
+        "loop": 17.633,
+        "identical": 752,
+        "masks": 752
+      },
+      {
+        "mode": "on",
+        "elapsed": 11.04550081,
+        "loop": 6.017,
+        "identical": 752,
+        "masks": 752
+      },
+      {
+        "mode": "on",
+        "elapsed": 12.18291194,
+        "loop": 6.591,
+        "identical": 752,
+        "masks": 752
+      },
+      {
+        "mode": "off",
+        "elapsed": 22.56820945,
+        "loop": 17.595,
+        "identical": 752,
+        "masks": 752
+      }
+    ]
+  },
+  "stereo": [
+    {
+      "clip": "043",
+      "size": 384,
+      "speedup": 1.3574285,
+      "common": 2647,
+      "cpu": {
+        "seconds": 15.98591459,
+        "accepted": 46,
+        "attempted": 130,
+        "median_error": 0.00831358,
+        "p90_error": 0.02391567
+      },
+      "cuda": {
+        "seconds": 11.7766163,
+        "accepted": 47,
+        "attempted": 130,
+        "median_error": 0.00792083,
+        "p90_error": 0.02435671
+      }
+    },
+    {
+      "clip": "166",
+      "size": 384,
+      "speedup": 1.38483144,
+      "common": 6035,
+      "cpu": {
+        "seconds": 8.09366069,
+        "accepted": 18,
+        "attempted": 130,
+        "median_error": 0.00967423,
+        "p90_error": 0.03021433
+      },
+      "cuda": {
+        "seconds": 5.84450963,
+        "accepted": 18,
+        "attempted": 130,
+        "median_error": 0.00769059,
+        "p90_error": 0.02431289
+      }
+    }
+  ],
+  "projection": {
+    "images": {
+      "original": 1040,
+      "new": 1040,
+      "identical": 1040
+    },
+    "masks": {
+      "original": 1040,
+      "new": 1040,
+      "identical": 1040
+    },
+    "serial": 166.34,
+    "parallel": 160.34,
+    "overlap": 17.977,
+    "p95_center_percent": 0.01053674,
+    "p95_rotation_deg": 0.00447376,
+    "steps": {
+      "person_masks": [
+        14.775,
+        16.079
+      ],
+      "feature_extraction": [
+        25.208,
+        32.526
+      ],
+      "mapping": [
+        27.633,
+        22.43
+      ],
+      "projection": [
+        24.845,
+        24.898
+      ],
+      "stereo": [
+        12.552,
+        22.408
+      ]
+    }
+  },
+  "projection_long": {
+    "images": {
+      "original": 1890,
+      "new": 1890,
+      "identical": 1890
+    },
+    "masks": {
+      "original": 1890,
+      "new": 1890,
+      "identical": 1890
+    },
+    "serial": 437.9,
+    "parallel": 508.65,
+    "overlap": 40.684,
+    "p95_center_percent": 0.46156641,
+    "p95_rotation_deg": 0.04598528,
+    "steps": {
+      "person_masks": [
+        22.654,
+        13.451
+      ],
+      "feature_extraction": [
+        22.849,
+        46.407
+      ],
+      "mapping": [
+        252.904,
+        314.919
+      ],
+      "projection": [
+        45.119,
+        56.011
+      ],
+      "stereo": [
+        17.095,
+        20.085
+      ]
+    }
+  },
+  "transfer": {
+    "bytes_per_range": 402653184,
+    "trials": [
+      {
+        "workers": 0,
+        "seconds": 7.27726753,
+        "offset": 536870912
+      },
+      {
+        "workers": 4,
+        "seconds": 9.21817261,
+        "offset": 3758096384
+      },
+      {
+        "workers": 1,
+        "seconds": 9.74340822,
+        "offset": 6979321856
+      },
+      {
+        "workers": 1,
+        "seconds": 8.36353928,
+        "offset": 10200547328
+      },
+      {
+        "workers": 4,
+        "seconds": 9.47726775,
+        "offset": 13421772800
+      },
+      {
+        "workers": 0,
+        "seconds": 9.59879445,
+        "offset": 16642998272
+      }
+    ],
+    "seconds": {
+      "0": 8.43803099,
+      "1": 9.05347375,
+      "4": 9.34772018
+    }
+  }
+}

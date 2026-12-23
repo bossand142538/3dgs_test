@@ -10,7 +10,7 @@ import tempfile
 import time
 import uuid
 import zipfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from fractions import Fraction
 from pathlib import Path
 
@@ -235,6 +235,27 @@ def window_resources(requested, thread_cap):
                 os.environ[key] = value
 
 
+def decode_scratch(work, captures, lens_width):
+    """Prefer private tmpfs for the bounded raw window when there is enough headroom."""
+    shared = Path("/dev/shm")
+    if not shared.is_dir() or os.getenv("SPLAT_RAM_SCRATCH", "auto") == "off":
+        return work
+    # Include the two native lenses, candidate JPEGs, matching database and masks.
+    need = max(6 << 30, captures * (lens_width**2 * 4 + (16 << 20)))
+    try:
+        if shutil.disk_usage(shared).free > need + (2 << 30) and os.access(
+            shared, os.W_OK
+        ):
+            from large_job_resources import memory_headroom
+
+            available = memory_headroom()
+            if os.getenv("SPLAT_RAM_SCRATCH") == "on" or available > need + (8 << 30):
+                return shared
+    except OSError:
+        pass
+    return work
+
+
 def window_poses(
     source,
     work,
@@ -249,6 +270,7 @@ def window_poses(
     mapping=calibrated_models,
     projector=project,
     decoder=decode_select,
+    preproject=None,
 ):
     i, first, last, lo, hi = window
     start = time.monotonic()
@@ -257,8 +279,15 @@ def window_poses(
         f"person masks={device.name}, threads={threads}",
         flush=True,
     )
-    with tempfile.TemporaryDirectory(dir=work, prefix=f"window-{i:03}-") as folder:
-        tmp = Path(folder)
+    scratch = decode_scratch(work, hi - lo + 1, probe_data["streams"][0]["width"])
+    print("Temporary X4 images:", scratch, flush=True)
+    # Keep the published dataset and atomic directory renames on the work volume.
+    with (
+        tempfile.TemporaryDirectory(dir=work, prefix=f"window-{i:03}-") as folder,
+        tempfile.TemporaryDirectory(dir=scratch, prefix="raw-window-") as transient,
+        ExitStack() as workers,
+    ):
+        tmp = Path(transient)
         frames, decode_backend = stage(
             "decode_and_sharp_selection",
             decoder,
@@ -273,6 +302,9 @@ def window_poses(
             f"Window {i}: {len(frames)} synchronized sharp captures; {decode_backend}",
             flush=True,
         )
+        atomic_json(
+            tmp / "sampling.json", {"sensorSide": probe_data["streams"][0]["width"]}
+        )
         stage("sfm_images", run, X4 / "prepare_sfm.py", tmp)
         stage("factory_rig", run, X4 / "set_rig.py", tmp, source)
         stage(
@@ -283,6 +315,21 @@ def window_poses(
             "--device",
             device.name,
         )
+        mask_report = tmp / "sfm/mask_profile.json"
+        mask_stats = json.loads(mask_report.read_text()) if mask_report.exists() else {}
+        if preproject is not None:
+            # Lens calibration and masks suffice for RGB projection. Only the
+            # final choice of views and 3D feature tracks needs camera poses.
+            projector = workers.enter_context(
+                preproject(
+                    tmp,
+                    Path(folder) / "projected",
+                    sorted(frames),
+                    lenses,
+                    probe_data["streams"][0]["width"],
+                    options.view_size,
+                )
+            )
         match(tmp, threads, device, stage=stage)
         records = []
         assigned = set()
@@ -306,7 +353,7 @@ def window_poses(
                 continue
             block_id = f"{i:03d}" + (f"-{len(records)}" if records else "")
             destination = work / "blocks" / block_id
-            d = tmp / "published" / block_id / "colmap"
+            d = Path(folder) / "published" / block_id / "colmap"
             points, views = stage(
                 "projection",
                 projector,
@@ -321,11 +368,16 @@ def window_poses(
             if views != 10 * len(ids) or points < 32:
                 raise ValueError(f"Incomplete projection for {block_id}")
             seeded = stage(
-                "stereo", stereo_training_only, d, tmp, options.stereo_stride, threads
+                "stereo",
+                stereo_training_only,
+                d,
+                Path(folder),
+                options.stereo_stride,
+                threads,
             )
             if destination.exists():
                 # A terminated attempt can leave unpublished images. Replace only our block directory.
-                destination.rename(tmp / ("previous-" + block_id))
+                destination.rename(Path(folder) / ("previous-" + block_id))
             destination.parent.mkdir(parents=True, exist_ok=True)
             d.parent.rename(destination)
             d = destination / "colmap"
@@ -361,6 +413,7 @@ def window_poses(
             "sfm_device": device.name,
             "mapping_device": "cpu",
             "mask_device": device.name,
+            "mask_profile": mask_stats,
             "threads": threads,
             "elapsed_seconds": round(time.monotonic() - start, 2),
         }

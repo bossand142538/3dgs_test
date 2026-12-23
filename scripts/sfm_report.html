@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="th">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>เปรียบเทียบ SfM · Splat Studio</title>
+  <style>
+    :root {
+      font:
+        16px/1.55 -apple-system,
+        BlinkMacSystemFont,
+        "Thonburi",
+        sans-serif;
+      color: #162c3b;
+      background: #f3f6f8;
+      font-variant-numeric: tabular-nums;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      max-width: 1380px;
+      margin: auto;
+      padding: 32px clamp(15px, 4vw, 54px);
+    }
+    h1 {
+      font-size: clamp(25px, 4vw, 40px);
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+      margin: 10px 0;
+    }
+    h2 {
+      font-size: 21px;
+      margin: 0;
+    }
+    p {
+      margin: 7px 0;
+      color: #506476;
+    }
+    small {
+      font-size: 13px;
+      color: #546878;
+    }
+    header {
+      margin-bottom: 24px;
+    }
+    header span {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.13em;
+      color: #087669;
+    }
+    section {
+      background: white;
+      margin: 16px 0;
+      border: 1px solid #d9e2e8;
+      border-radius: 16px;
+      padding: clamp(16px, 2.4vw, 30px);
+    }
+    .wrap {
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      white-space: nowrap;
+      text-align: right;
+    }
+    td,
+    th {
+      padding: 12px 10px;
+      border-bottom: 1px solid #e5ebee;
+    }
+    th {
+      font-size: 14px;
+      color: #445d6c;
+      font-weight: 500;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+      padding-left: 0;
+      font-weight: 650;
+    }
+    td.win {
+      color: #007261;
+      font-weight: 700;
+    }
+    .time {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      justify-content: flex-end;
+    }
+    .bar {
+      height: 8px;
+      border-radius: 5px;
+      background: #d8e4ea;
+      width: 110px;
+      overflow: hidden;
+    }
+    .bar i {
+      background: #315c84;
+      display: block;
+      height: 100%;
+    }
+    .win i {
+      background: #088975;
+    }
+    .controls {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin: 15px 0;
+    }
+    select,
+    button {
+      background: white;
+      color: #143044;
+      border: 1px solid #bcccd6;
+      border-radius: 9px;
+      padding: 8px 11px;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: #087669;
+      color: #087669;
+    }
+    button:focus-visible,
+    select:focus-visible {
+      outline: 3px solid #46b1a0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    figure {
+      margin: 0;
+      min-width: 0;
+    }
+    figcaption {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+      margin: 8px 0;
+    }
+    .frame {
+      padding: 0;
+      display: block;
+      border-radius: 9px;
+      overflow: hidden;
+      width: 100%;
+      aspect-ratio: 1;
+      border: 0;
+      background: #e8eff3;
+      position: relative;
+      cursor: zoom-in;
+    }
+    .frame img {
+      display: block;
+      height: 100%;
+      width: auto;
+      position: absolute;
+      top: 0;
+      right: 0;
+    }
+    .frame.ref img {
+      right: auto;
+      left: 0;
+    }
+    dialog {
+      padding: 12px;
+      border: none;
+      border-radius: 12px;
+      width: min(90vw, 88vh, 980px);
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #0b2134c4;
+    }
+    dialog .frame {
+      cursor: zoom-out;
+    }
+    dialog .controls {
+      margin: 0 0 12px;
+    }
+    dialog button:last-child {
+      margin-left: auto;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    details {
+      margin: 12px 0;
+    }
+    summary {
+      color: #11675f;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    a {
+      color: #006b60;
+    }
+    footer {
+      margin: 18px 0;
+      font-size: 14px;
+    }
+    #clip {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 950px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      body {
+        padding-top: 20px;
+      }
+      .controls {
+        gap: 7px;
+      }
+      button,
+      select {
+        font-size: 14px;
+      }
+    }
+    @media (max-width: 760px) {
+      table,
+      tbody {
+        display: block;
+      }
+      thead {
+        position: absolute;
+        clip-path: inset(50%);
+        height: 1px;
+        width: 1px;
+        overflow: hidden;
+      }
+      tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 12px;
+        padding: 9px 0;
+        border-bottom: 1px solid #d5e0e6;
+      }
+      td {
+        border: 0;
+        padding: 0;
+        text-align: left;
+        font-size: 15px;
+      }
+      td:first-child {
+        grid-column: 1/-1;
+        font-size: 17px;
+      }
+      td:not(:first-child)::before {
+        display: block;
+        content: attr(data-title);
+        font-size: 12px;
+        font-weight: 400;
+        color: #536b78;
+        white-space: normal;
+      }
+      .time {
+        justify-content: flex-start;
+        gap: 5px;
+      }
+      .bar {
+        width: 40px;
+      }
+      button,
+      select {
+        min-height: 40px;
+      }
+    }
+    @media (max-width: 560px) {
+      .bar {
+        width: 50px;
+      }
+      figcaption {
+        font-size: 14px;
+      }
+      .grid {
+        gap: 7px;
+      }
+      small {
+        font-size: 12px;
+      }
+    }
+  </style>
+  <header>
+    <span>SPLAT STUDIO &nbsp; / &nbsp; INSTA360 X4</span>
+    <h1>เทียบตำแหน่งกล้องและภาพ 3D</h1>
+    <p id="clip"></p>
+  </header>
+  <section>
+    <h2>ความเร็วและความแม่นยำ</h2>
+    <p id="headline"></p>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>วิธี</th>
+            <th>หา pose (วิ.) ↓</th>
+            <th>รวมเตรียม (วิ.) ↓</th>
+            <th>จังหวะ</th>
+            <th>จุด 3D</th>
+            <th>คลาดเคลื่อน (px) ↓</th>
+            <th>คู่ทดสอบ ↑</th>
+            <th>PSNR (dB) ↑</th>
+            <th>SSIM ↑</th>
+          </tr>
+        </thead>
+        <tbody id="scores"></tbody>
+      </table>
+    </div>
+    <small id="note"></small>
+    <details>
+      <summary>ดูเวลาทุกรอบและวิธีวัด</summary>
+      <div id="runs"></div>
+      <p id="test"></p>
+      <p>
+        Reprojection error วัดจากจุดที่แต่ละวิธีเก็บไว้ ยิ่งต่ำยิ่งดี แต่แต่ละวิธีอาจเก็บคนละชุด
+        จึงควรอ่านร่วมกับผลบนคู่ทดสอบและภาพที่กันไว้
+        คลิปนี้ไม่มีพิกัดกล้องจริงสำหรับวัดระยะผิดพลาดเป็นเซนติเมตร
+      </p>
+      <p id="hybrid"></p>
+      <p id="recovery"></p>
+    </details>
+  </section>
+  <section id="gallery" hidden>
+    <h2>ภาพจริงเทียบกับมุมที่เรนเดอร์</h2>
+    <p id="photoNote"></p>
+    <details>
+      <summary>เวลาสร้างพรีวิวโดยประมาณและคะแนนภาพแยกตามรอบ</summary>
+      <p id="budget"></p>
+      <div class="wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>รอบและวิธี</th>
+              <th>เวลาฝึกและตรวจภาพ (วิ.)</th>
+              <th>รวมถึงพรีวิวโดยประมาณ (วิ.)</th>
+              <th>PSNR (dB) ↑</th>
+              <th>SSIM ↑</th>
+            </tr>
+          </thead>
+          <tbody id="each"></tbody>
+        </table>
+      </div>
+      <small
+        >เทรนรอบละ 1,200 สเต็ปด้วย MLX โดยคงผลหา pose ของรอบนั้นไว้ ระยะเวลาฝึกรวมการโหลดชุดข้อมูล
+        การประเมิน และการเขียนไฟล์ เวลาถึงพรีวิวเป็นผลบวกเวลาเตรียมร่วม เวลาแก้ pose รายรอบ
+        ค่ามัธยฐานการฉายภาพด้วย Metal ที่วัดแยก เวลาสร้างจุดเริ่มต้น ฝึกและประเมิน
+        ยังไม่รวมการปรับผิวและส่งออกเว็บ ความเร็วอาจเปลี่ยนได้ตามงานเบื้องหลัง</small
+      >
+    </details>
+    <div class="controls">
+      <select id="repeat" aria-label="รอบเทรน"></select>
+      <select id="heading" aria-label="มุมกล้อง"></select>
+      <button id="prev" aria-label="ก่อนหน้า">←</button
+      ><select id="moment" aria-label="เวลาในคลิป"></select
+      ><button id="next" aria-label="ถัดไป">→</button>
+      <small>คลิกภาพเพื่อขยายแล้วสลับวิธีที่มุมเดิม</small>
+    </div>
+    <div class="grid" id="panels"></div>
+    <small
+      >คะแนนใต้ภาพเป็น PSNR และ SSIM ของมุมนี้ คำนวณเฉพาะพื้นที่ที่หน้ากากอนุญาต
+      บริเวณนอกเลนส์และส่วนที่บังไว้ไม่ใช้วัดผล</small
+    >
+  </section>
+  <section id="scenes" hidden>
+    <h2>เปิดฉาก 3D ของรอบแรก</h2>
+    <p>หมุนหรือเดินดูโมเดลที่เทรน 1,200 สเต็ป เลือกวิธีเพื่อเปิดตัวดูออฟไลน์ในแท็บใหม่</p>
+    <div id="viewerLinks" class="controls"></div>
+  </section>
+  <section id="gpu" hidden>
+    <h2>ฉายภาพ 360° ด้วย Metal</h2>
+    <p id="gpuNote"></p>
+  </section>
+  <section id="cloud" hidden>
+    <h2>คลิปเดียวกันบน Google Colab · A100 40 GB</h2>
+    <p>
+      โหมดสมดุล 704 × 704 px ฝึก 5,000 สเต็ป และแยกคนด้วย DeepLabV3 เวลาเฟรมทั้ง 104
+      จุดและชื่อมุมทดสอบ 80 มุมตรงกับ Mac แต่จำนวนสเต็ปและหน้ากากต่างกัน จึงแยกผล A100 ไว้ต่างหาก
+      ทดสอบรุ่นละหนึ่งครั้งในเซสชันเดียวกัน
+    </p>
+    <div class="wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>การคำนวณ SSIM</th>
+            <th>จังหวะ</th>
+            <th>เตรียม (วิ.)</th>
+            <th>เทรนและประเมิน (วิ.)</th>
+            <th>รวมประมวลผล (วิ.)</th>
+            <th>Gaussians</th>
+            <th>PSNR (dB) ↑</th>
+            <th>SSIM ↑</th>
+          </tr>
+        </thead>
+        <tbody id="cloudRows"></tbody>
+      </table>
+    </div>
+    <p id="acceleration"></p>
+    <small id="diagnosis"></small>
+    <p>
+      เวลาเตรียมรวมการหา pose และคำนวณความลึก เวลารวมประมวลผลนับตั้งแต่เริ่มตัวประมวลผลจนบันทึกงาน
+      ไม่รวมคัดลอกคลิปและติดตั้งแพ็กเกจครั้งแรก
+    </p>
+    <div class="controls" id="external"></div>
+  </section>
+  <footer>
+    <a href="summary.json">ผลรวมทุกขั้น (JSON)</a> ·
+    <a href="comparison.json">ผลการวัด SfM (JSON)</a> ·
+    <a href="preparation.json">เวลาเตรียมข้อมูล</a> ·
+    <a href="sampling.json">เฟรมต้นทาง</a>
+  </footer>
+  <dialog id="zoom">
+    <div class="controls">
+      <select id="choice" aria-label="เลือกภาพขยาย"></select
+      ><button id="close">ปิด ×</button>
+    </div>
+    <div id="large"></div>
+  </dialog>
+  <script id="payload" type="application/json">
+    /*DATA*/
+  </script>
+  <script>
+    const data = JSON.parse(document.getElementById("payload").textContent);
+    const $ = (id) => document.getElementById(id),
+      fmt = (x, n = 2) => (x == null ? "–" : x.toFixed(n));
+    const methods = Object.keys(data.median),
+      labels = { orig: "ภาพจริง", incremental: "Incremental", global: "Global", hybrid: "Hybrid" };
+    const rows = Object.values(data.median),
+      prep = data.preparation,
+      rounds = Object.keys(data.photos);
+    const best = (k, max = false) => (max ? Math.max : Math.min)(...rows.map((r) => r[k]));
+    $("clip").textContent =
+      prep.name +
+      "  ·  " +
+      fmt(+prep.probe.format.duration) +
+      " วินาที  ·  " +
+      prep.count +
+      " จังหวะ × 2 เลนส์  ·  " +
+      prep.fps +
+      " Hz";
+    $("headline").textContent =
+      labels[methods.find((m) => data.median[m].seconds === best("seconds"))] +
+      " เร็วที่สุดในขั้นหา pose โดยทุกวิธีใช้เวลาเตรียมภาพและจับคู่ร่วมกัน " +
+      fmt(prep.seconds) +
+      " วินาที";
+    for (const m of methods) {
+      const row = data.median[m],
+        tr = document.createElement("tr");
+      function cell(label, win) {
+        const td = tr.insertCell();
+        td.textContent = label;
+        if (win) td.className = "win";
+        return td;
+      }
+      cell(labels[m]);
+      const speed = cell("", row.seconds === best("seconds"));
+      speed.innerHTML =
+        '<div class="time"><span class="bar"><i style="width:' +
+        (100 * row.seconds) / best("seconds", true) +
+        '%"></i></span>' +
+        fmt(row.seconds) +
+        "</div>";
+      cell(fmt(row.throughMapping));
+      cell(row.captures + "/" + prep.count);
+      cell(row.points.toLocaleString("en-US"));
+      cell(fmt(row.error, 3), row.error === best("error"));
+      cell(fmt(row.agreement * 100) + "%", row.agreement === best("agreement", true));
+      cell(fmt(row.psnr), row.psnr === best("psnr", true));
+      cell(fmt(row.ssim, 4), row.ssim === best("ssim", true));
+      $("scores").append(tr);
+      const line = document.createElement("p");
+      line.textContent =
+        labels[m] +
+        "   ·   " +
+        data.runs
+          .filter((r) => r.method === m)
+          .map((r) => fmt(r.seconds, 3))
+          .join(" / ") +
+        " วินาที";
+      $("runs").append(line);
+    }
+    $("note").textContent =
+      "ค่ามัธยฐานจากการสลับลำดับรัน " +
+      data.runs.length / 3 +
+      " รอบ เวลารวมเตรียมสิ้นสุดที่การหา pose ก่อนสร้างความลึก เทรน และส่งออก สีเขียวแสดงค่าที่ดีที่สุดในคอลัมน์";
+    $("test").textContent =
+      "แยกคู่ภาพ " +
+      data.candidatePairs.toLocaleString() +
+      " คู่จากชุดที่ใช้สร้างเส้นทาง มี " +
+      data.verifiedPairs +
+      " คู่ที่ผ่านการตรวจ รวม " +
+      data.evaluatedMatches.toLocaleString() +
+      " จุดจับคู่ คิดสัดส่วนที่สอดคล้องกับทิศทางและตำแหน่งกล้องภายใน 2.5 px แล้วเฉลี่ยเท่ากันทุกคู่ ภาพแต่ละเฟรมยังใช้หา pose ได้";
+    $("hybrid").textContent =
+      "Hybrid เริ่มจาก Global แล้วกู้เฟรมด้วย Incremental เมื่อจำเป็น ก่อนปรับกล้องและจุด 3D ร่วมกันอีกครั้ง จำนวนรอบที่เรียกกู้เฟรมหรือกลับไปใช้ Incremental " +
+      data.runs.filter((r) => r.stages.resume || r.stages.fallback).length;
+    if (data.recovery) {
+      $("recovery").textContent =
+        "ทดสอบแยกโดยจงใจเอาตำแหน่งออก " +
+        data.recovery.removed.length +
+        " จังหวะจากผล Global และเก็บคู่ภาพเดิมไว้ Hybrid กู้คืนได้ " +
+        data.recovery.recovered.length +
+        " จังหวะ ไม่รวมเวลาในการทดลองหลัก";
+    }
+    function options(id, choices) {
+      $(id).replaceChildren(...choices.map(([key, label]) => new Option(label, key)));
+    }
+    function items() {
+      return data.photos[$("repeat").value];
+    }
+    function update() {
+      const list = items()
+        .filter((f) => f.direction === $("heading").value)
+        .sort((a, b) => a.seconds - b.seconds);
+      const old = $("moment").value;
+      options(
+        "moment",
+        list.map((f) => [f.index, fmt(f.seconds) + " วิ. · #" + f.index]),
+      );
+      if (list.some((f) => String(f.index) === old)) $("moment").value = old;
+      display();
+    }
+    function panel(m, big = false) {
+      const f = items().find(
+        (i) => i.direction === $("heading").value && i.index === +$("moment").value,
+      );
+      const el = document.createElement("figure"),
+        box = document.createElement("button"),
+        img = new Image(),
+        title = document.createElement("figcaption");
+      box.className = "frame" + (m === "orig" ? " ref" : "");
+      img.alt = labels[m] + " " + f.direction + " " + fmt(f.seconds) + " วินาที";
+      img.src = f[m === "orig" ? methods[0] : m].url;
+      box.append(img);
+      title.innerHTML =
+        "<b>" +
+        labels[m] +
+        "</b><small>" +
+        (m === "orig"
+          ? "พื้นที่วัดผล " + fmt(100 * f.valid, 1) + "%"
+          : fmt(f[m].psnr) + " dB · " + fmt(f[m].ssim, 4)) +
+        "</small>";
+      box.onclick = () => {
+        if (big) {
+          $("zoom").close();
+          return;
+        }
+        $("choice").value = m;
+        enlarge();
+        $("zoom").showModal();
+      };
+      el.append(box, title);
+      return el;
+    }
+    function display() {
+      $("panels").replaceChildren(...Object.keys(labels).map((m) => panel(m)));
+    }
+    function enlarge() {
+      $("large").replaceChildren(panel($("choice").value, true));
+    }
+    if (rounds.length) {
+      if (rows.every((r) => r.estimatedPreviewSeconds != null)) {
+        $("budget").textContent =
+          "ค่ามัธยฐานเวลาโดยประมาณถึงพรีวิว 1,200 สเต็ป · " +
+          methods
+            .map((m) => labels[m] + " " + fmt(data.median[m].estimatedPreviewSeconds, 1) + " วิ.")
+            .join(" · ");
+      }
+      data.training.forEach((trial, i) => {
+        for (const method of methods) {
+          const row = $("each").insertRow(),
+            t = trial[method];
+          for (const val of [
+            rounds[i].split("-")[1] + " · " + labels[method],
+            fmt(t.seconds.train_x4),
+            fmt(t.estimatedPreviewSeconds),
+            fmt(t.metrics.final_psnr),
+            fmt(t.metrics.final_ssim, 4),
+          ])
+            row.insertCell().textContent = val;
+        }
+      });
+      $("gallery").hidden = false;
+      options(
+        "repeat",
+        rounds.map((k) => [k, "รอบ " + k.split("-")[1]]),
+      );
+      $("repeat").hidden = rounds.length === 1;
+      $("photoNote").textContent =
+        "เทรนวิธีละ 1,200 สเต็ปที่ 704 × 704 พิกเซล ทดสอบ " +
+        items().length +
+        " มุมต่อรอบจากจังหวะที่กันออกจากการฝึกสีทั้งหมด โดยขั้นหา pose ใช้ภาพตลอดคลิป ผลภาพในตารางมาจาก " +
+        rounds.length +
+        " รอบต่อวิธี";
+      const dirs = [...new Set(items().map((i) => i.direction))].sort();
+      options(
+        "heading",
+        dirs.map((d) => [
+          d,
+          "เลนส์ " +
+            d[0].toUpperCase() +
+            " · " +
+            ({ mid: "กลาง", left: "ซ้าย", right: "ขวา", up: "บน", down: "ล่าง" }[d.slice(2)] || d),
+        ]),
+      );
+      if (dirs.includes("a_mid")) $("heading").value = "a_mid";
+      options("choice", Object.entries(labels));
+      $("repeat").onchange = $("heading").onchange = update;
+      $("moment").onchange = display;
+      $("choice").onchange = enlarge;
+      $("close").onclick = () => $("zoom").close();
+      for (const [id, d] of [
+        ["prev", -1],
+        ["next", 1],
+      ])
+        $(id).onclick = () => {
+          const s = $("moment");
+          s.selectedIndex = (s.selectedIndex + d + s.length) % s.length;
+          display();
+        };
+      update();
+    }
+    for (const [key, url] of Object.entries(data.viewers)) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.rel = "noopener";
+      a.target = "_blank";
+      a.textContent = labels[key] + " ↗";
+      $("viewerLinks").append(a);
+      $("scenes").hidden = false;
+    }
+    if (data.colab) {
+      $("cloud").hidden = false;
+      const { before, corrected, notebook, diagnostic, comparison } = data.colab;
+      for (const [i, r] of [before, corrected].entries()) {
+        const row = $("cloudRows").insertRow();
+        const prep = r.preparation,
+          train = r.training;
+        for (const v of [
+          i === 0 ? "เดิม · พบข้อผิดพลาด" : "แก้ไขแล้ว · " + train.ssim,
+          prep.registered_captures + "/" + prep.sampled_captures,
+          fmt(r.stages_seconds.prepare),
+          fmt(r.stages_seconds.train),
+          fmt(r.launcher.processing_seconds, 1),
+          train.gaussian_count.toLocaleString("en-US"),
+          fmt(train.metrics.final_psnr),
+          fmt(train.metrics.final_ssim, 4),
+        ])
+          row.insertCell().textContent = v;
+      }
+      const ms = corrected.training.ssim_loss_gradient_ms;
+      $("acceleration").textContent =
+        "ใช้ NVDEC ถอดวิดีโอ และ CUDA แยกคน หาจุด จับคู่ และฝึกโมเดล ขั้นหา pose และฉายภาพใช้ CPU " +
+        "เฉพาะการคำนวณ SSIM พร้อมกราเดียนต์ลดจาก " +
+        fmt(ms.torch, 3) +
+        " เป็น " +
+        fmt(ms.fused, 3) +
+        " มิลลิวินาที เร็วขึ้น " +
+        fmt(comparison.fused_vs_verified_nchw_ssim_speedup) +
+        " เท่า รอบที่แก้ไขแล้วใช้จำนวน Gaussians น้อยลงด้วย จึงแยกผลของการเร่ง SSIM ต่อเวลารวมไม่ได้";
+      const n = diagnostic.test_case_count;
+      $("diagnosis").textContent =
+        "ค่าเดิมให้กราเดียนต์ตรงกับ CPU " +
+        diagnostic.legacy_cuda_matching_cpu +
+        "/" +
+        n +
+        " กรณี แบบ NCHW ตรงกัน " +
+        diagnostic.nchw_cuda_matching_cpu +
+        "/" +
+        n +
+        " กรณี และผ่านการตรวจด้วยผลต่างจำกัด " +
+        diagnostic.nchw_finite_difference_checks_passed +
+        "/" +
+        n +
+        " กรณี";
+      if (data.localCloudViewer) {
+        const a = document.createElement("a");
+        a.href = "a100/viewer.html";
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = "เปิดโมเดล A100 ออฟไลน์ ↗";
+        $("external").append(a);
+      }
+      for (const [label, link] of [
+        ["เปิด Colab", notebook.url],
+        ["โฟลเดอร์ผลล่าสุด", corrected.folder],
+        ["วิดีโอ", corrected.links["preview.mp4"]],
+        ["ดาวน์โหลด viewer.html จาก Drive", corrected.links["viewer.html"]],
+        ["ผลตรวจ SSIM", diagnostic.url],
+      ]) {
+        if (!link || !/^https:\/\/(drive\.google\.com|colab\.research\.google\.com)\//.test(link))
+          continue;
+        const a = document.createElement("a");
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.href = link;
+        a.textContent = label + " ↗";
+        $("external").append(a);
+      }
+    }
+    for (const table of document.querySelectorAll("table")) {
+      const names = Array.from(table.querySelectorAll("th"), (el) => el.textContent);
+      for (const td of table.querySelectorAll("td")) td.dataset.title = names[td.cellIndex];
+    }
+    if (data.projection) {
+      const p = data.projection,
+        avg = (m) => {
+          const a = p.filter((r) => r.backend === m);
+          return a.reduce((s, r) => s + r.seconds, 0) / a.length;
+        };
+      $("gpu").hidden = false;
+      $("gpuNote").textContent =
+        "เมื่อเปลี่ยนตัวเลือกของโปรแกรมรุ่นปัจจุบัน CPU เฉลี่ย " +
+        fmt(avg("cpu")) +
+        " วิ. เทียบกับ Metal + CPU " +
+        fmt(avg("metal")) +
+        " วิ. รวมอ่านและเขียนไฟล์ " +
+        (new Set(p.map((r) => r.digest)).size === 1
+          ? "ค่าแฮชตรงกันทั้ง " + p[0].files.toLocaleString() + " ไฟล์"
+          : "พบไฟล์ที่ต่างกัน");
+      if (data.baseline) {
+        const older = data.baseline.filter((x) => x.backend === "cpu");
+        const newer = data.baseline.filter((x) => x.backend === "metal");
+        const mean = (rows) => rows.reduce((a, x) => a + x.seconds, 0) / rows.length;
+        const line = document.createElement("p");
+        line.textContent =
+          "เทียบแยกกับโค้ดเดิมจาก Git ในโฟลเดอร์ใหม่ทุกครั้ง CPU เดิมใช้ " +
+          fmt(mean(older)) +
+          " วินาที ส่วน Metal + CPU ใช้ " +
+          fmt(mean(newer)) +
+          " วินาที ลดเวลาฉายภาพ " +
+          fmt(100 * (1 - mean(newer) / mean(older)), 1) +
+          "% " +
+          (new Set([...p, ...data.baseline].map((x) => x.digest)).size === 1
+            ? "ไฟล์ตรงกับโค้ดเดิมทุกไฟล์"
+            : "พบผลต่างจากโค้ดเดิม");
+        $("gpu").prepend(line);
+        $("gpu").prepend($("gpu").querySelector("h2"));
+      }
+    }
+  </script>
+</html>

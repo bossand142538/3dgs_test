@@ -2,6 +2,8 @@
 .playwright-cli/
 .tools/
 .venv/
+/.venv-nvidia/
+/splat-mamba/
 __pycache__/
 input.mp4
 output/
@@ -9,3 +11,4 @@ work/
 web/dist/
 web/node_modules/
 web/public/scene/
+/input_data/

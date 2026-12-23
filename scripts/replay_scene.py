@@ -153,7 +153,7 @@ def color_targets(work, source, temporary):
     return spec["views"]
 
 
-def exported_views(job, temporary):
+def exported_views(job, temporary, source=None):
     import pycolmap
     from x4.render_flight import render_thumbnails
 
@@ -197,6 +197,10 @@ def exported_views(job, temporary):
         else min(1600, max(960, int(1.25 * meta["models"][0]["evalSize"])))
     )
     out = temporary / "film"
+    recorded = json.loads((scene / "preview-camera.json").read_text())
+    sensor = (recorded.get("guidance") or {}).get("horizon")
+    if sensor and source is None:
+        raise ValueError("Replay needs the original X4 motion samples")
     subprocess.run(
         [
             sys.executable,
@@ -208,6 +212,7 @@ def exported_views(job, temporary):
             "--out-dir",
             out,
             "--automatic",
+            *(["--flight-source", source] if sensor else []),
             "--view",
             "a_mid" if rig else ".",
             "--seconds",
@@ -237,7 +242,7 @@ def replay(job, original=None):
         support = replay_poses(work, source, tmp / "pose-support")
         targets = color_targets(work, source, tmp)
         seeds = detail_initialization(work, tmp)
-        outputs = exported_views(job, tmp)
+        outputs = exported_views(job, tmp, source)
         proof = work / "observation-proof.html"
         if proof.is_file():
             from observed_tracks import verify_tracks

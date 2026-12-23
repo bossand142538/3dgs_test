@@ -1,4 +1,4 @@
-"""Fuse independently matched, camera-validated SGBM depths for the X4 model."""
+"""Fuse independently matched, camera-validated stereo depths for the X4 model."""
 
 import argparse
 import json
@@ -8,6 +8,7 @@ import sys
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
 
@@ -135,6 +136,11 @@ def main():
     )
     parser.add_argument("--stride", type=int, default=4)
     parser.add_argument("--workers", type=int, default=min(6, os.cpu_count() or 3))
+    parser.add_argument(
+        "--backend", choices=("auto", "cpu", "cuda", "metal"),
+        default=os.environ.get("SPLAT_STEREO_BACKEND", "auto"),
+        help="Rectified disparity backend. Auto uses validated X4 shapes and hardware.",
+    )
     parser.add_argument("--max-points", type=int, default=100000)
     parser.add_argument(
         "--save-depth",
@@ -205,8 +211,18 @@ def main():
         return cv2.erode((result >= 252).astype("uint8"), np.ones((7, 7), np.uint8)).astype(bool)
 
     index = PeerIndex(train, loop_peers=args.loop_peers)
+    from x4.stereo_gpu import Matcher, automatic_backend
 
-    def process(ref):
+    device = args.backend
+    if device == "auto":
+        device = automatic_backend(
+            refs, sz, args.workers, args.near_pairs, loop_peers=args.loop_peers
+        )
+    matcher = Matcher(device)
+    matcher.report["requested"] = args.backend
+
+    def process(ref, matcher=matcher):
+        backend = matcher.report["device"] if matcher else "cpu"
         peers = index.ranked_peers(ref, scene_depth)
         wide = {capture(p.name) for p in peers}
         if args.near_pairs:
@@ -229,6 +245,7 @@ def main():
             stereo_depth(
                 ref,
                 peer,
+                matcher=matcher,
                 load_image=photo,
                 size=sz,
                 near_match=near if capture(peer.name) in wide else 0.092 * scene_depth,
@@ -240,6 +257,10 @@ def main():
             )
             for peer in peers
         ]
+        if matcher and backend != matcher.report["device"]:
+            # One pair failed on the shared GPU. Recompute the entire reference
+            # with SGBM so its several estimates have one disparity convention.
+            return process(ref, None)
         depth = agreement(estimates, absolute_tolerance=0.002 * scene_depth)
         depth[~mask(ref.name)] = 0
         h, w = depth.shape
@@ -278,6 +299,10 @@ def main():
         depth[yy[~valid], xx[~valid]] = 0
         count, error = observations_error(ref, depth)
         if count < 6 or error is None or error > 0.065:
+            # A poorly textured view can favour SGBM's path regularization.
+            # Retry this reference without mixing the two disparity models.
+            if backend != "cpu":
+                return process(ref, None)
             return None, "sparse check"
         xx = xx[valid]
         yy = yy[valid]
@@ -300,6 +325,7 @@ def main():
         # A fully masked third candidate cannot vouch for any retained pixel.
         row = {
             "name": ref.name,
+            "matcher": backend,
             "peers": [name for name, hits in contributions.items() if (hits & valid).any()],
             "count": len(pick),
             "coverage": len(xyz) / (w * h),
@@ -312,7 +338,7 @@ def main():
     positions = []
     colors = []
     dropped = Counter()
-    with ThreadPoolExecutor(args.workers) as pool:
+    with closing(matcher), ThreadPoolExecutor(args.workers) as pool:
         for n, (result, reason) in enumerate(pool.map(process, refs), 1):
             if result:
                 pos, rgb, row = result
@@ -327,6 +353,8 @@ def main():
                     flush=True,
                 )
     evidence = {
+        "matcher": matcher.report,
+        "wall_seconds": round(time.monotonic() - start, 3),
         "split": "audit" if args.audit else "train",
         "size": sz,
         "holdout_times": sorted(held),
@@ -370,8 +398,8 @@ def main():
         median_sparse_relative_error=float(
             np.median([r["median_sparse_relative_error"] for r in rows])
         ),
-        wall_seconds=round(time.monotonic() - start, 2),
     )
+    metrics["wall_seconds"] = round(time.monotonic() - start, 3)
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
     print(json.dumps({k: v for k, v in metrics.items() if k != "maps"}), flush=True)
 

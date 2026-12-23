@@ -8,9 +8,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARED = [
-    "export_scene", "pipeline_state", "room_pipeline", "room_depth", "video_sampling",
+    "export_scene", "processing_summary", "pipeline_state", "room_pipeline", "room_depth", "video_sampling",
     "x4/calibration", "x4/rig_pairs", "x4/prepare_sfm", "x4/set_rig", "x4/project_views",
     "x4/lens_projection", "x4/active_region", "x4/raster_tiles", "x4/stereo_seeds", "x4/train_x4",
+    "x4/stereo_gpu", "x4/stereo_cuda", "x4/stereo_probe",
 ]
 
 

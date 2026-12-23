@@ -5,35 +5,11 @@ from pathlib import Path
 
 import numpy as np
 import pycolmap
-from export_scene import camera_shot, export_model, write_metadata
+from export_scene import camera_shot, export_model, framing, write_metadata
 from source_clock import capture_times
 from x4.active_region import FAR_CLIP
 from x4.render_flight import render_thumbnails
 from x4.stereo_seeds import capture
-
-
-def framing(views, rig):
-    """Use orbit controls only for cameras converging on a common subject."""
-    positions = np.stack([im.projection_center() for im in views])
-    rotations = np.stack([im.cam_from_world().rotation.matrix() for im in views])
-    up = -np.mean(rotations[:, 1], axis=0)
-    if np.linalg.norm(up) < 0.35:
-        up = -rotations[0, 1]
-    up /= np.linalg.norm(up)
-    center = np.median(positions, axis=0)
-    scale = max(0.01, float(np.median(np.linalg.norm(positions - center, axis=1))))
-    if rig:
-        return center, scale, up, True
-    directions = rotations[:, 2]
-    cross_sections = np.eye(3) - directions[:, :, None] * directions[:, None, :]
-    rays = np.einsum("nij,nj->ni", cross_sections, positions)
-    focus = np.linalg.lstsq(cross_sections.sum(0), rays.sum(0), rcond=None)[0]
-    delta = focus - positions
-    distances = np.linalg.norm(delta, axis=1)
-    cosines = np.sum(directions * delta, axis=1) / np.maximum(distances, 1e-8)
-    if np.mean(cosines > 0.76) < 0.75 or np.linalg.norm(focus - center) > 2.8 * scale:
-        return center, scale, up, True
-    return focus, max(0.01, float(np.median(distances))), up, False
 
 
 def choose_views(views, rig, people):
@@ -129,6 +105,7 @@ def publish(source, work, model, probe, fps, stats, steps, decision, report, com
         "--out-dir",
         scene,
         "--automatic",
+        *(["--flight-source", source] if rig else []),
         "--display",
         work / "display.json",
         "--view",
