@@ -279,6 +279,19 @@ async function handle(req, res) {
     throw problem(403, "เปิด Splat Studio จาก localhost บนเครื่องนี้");
   }
   const parts = req.url.split("?")[0].split("/");
+  if (req.method === "GET" && req.url === "/api/walks") {
+    const base = path.join(root,"output","routes");
+    const folders = await readdir(base,{withFileTypes:true}).catch(err => {
+      if (err.code === "ENOENT") return [];
+      throw err;
+    });
+    const names = [];
+    for (const entry of folders) {
+      if (entry.isDirectory() && /^[A-Za-z0-9_-]+$/.test(entry.name) &&
+          await access(path.join(base,entry.name,"walk.json")).then(()=>true,()=>false)) names.push(entry.name);
+    }
+    return json(res,200,names.sort());
+  }
   if (["GET", "HEAD"].includes(req.method) && parts[2] === "routes") {
     return publishedRoute(req, res, root, parts.slice(3).join("/"));
   }

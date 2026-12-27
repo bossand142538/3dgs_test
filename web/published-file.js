@@ -75,7 +75,7 @@ export async function publishedFile(req, res, folder, asset, type, options = {})
 
 // Only the public pages produced by route_collect, never the source INSVs,
 // training manifests or the rest of output/. Resolve every parent as well.
-const routePath = /^(?:index\.html|comparison\.html|[A-Za-z0-9_-]+\/(?:index\.html|preview\.mp4|sections\/\d{3,6}(?:[-_][A-Za-z0-9]+)*\/(?:detail\/)?viewer\.html))$/;
+const routePath = /^(?:index\.html|comparison\.html|[A-Za-z0-9_-]+\/(?:index\.html|walk\.json|preview\.mp4|sections\/\d{3,6}(?:[-_][A-Za-z0-9]+)*\/(?:detail\/)?viewer\.html))$/;
 async function routeFile(root, asset) {
   if (routePath.test(asset)) {
     const file = path.join(root, "output", "routes", asset);
@@ -91,6 +91,11 @@ export async function routesAvailable(root) {
 export async function publishedRoute(req, res, root, asset) {
   const file = await routeFile(root, asset);
   const video = file.endsWith(".mp4");
+  if (file.endsWith("/walk.json")) {
+    res.setHeader("X-Content-Type-Options","nosniff");
+    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    return streamFile(req,res,handle,"application/json; charset=utf-8",{});
+  }
   if (!video) {
     // Keep even an imported HTML viewer in its own opaque origin, isolated
     // from Studio jobs. The standalone viewer starts a local blob worker.

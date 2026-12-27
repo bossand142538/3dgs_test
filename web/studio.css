@@ -295,3 +295,11 @@ dd { text-align: right; font-weight: 600 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important }
 }
+
+#walks { background:#173e36; color:white; border-radius:10px; padding:8px 12px; font-size:14px; white-space:nowrap }
+#walks:hover { background:#24564b }
+@media(max-width:950px) {
+  .bar:has(#walks:not([hidden])) { flex-wrap:wrap; height:auto; padding:12px 0; gap:8px 14px }
+  .bar:has(#walks:not([hidden])) #tips span { display:none }
+  .bar:has(#walks:not([hidden])) #routes { margin:0 }
+}

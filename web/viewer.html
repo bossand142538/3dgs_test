@@ -18,6 +18,7 @@
           <a id="pipeline-link" href="./pipeline.html">ขั้นตอน</a>
         </nav>
         <nav id="route-links" aria-label="สลับช่วงและรุ่นของเส้นทาง" hidden></nav>
+        <select id="routes" hidden aria-label="เส้นทาง"></select>
         <h1 id="scene-title">โมเดล 3 มิติ</h1>
         <span id="status" class="status" role="status" data-state="loading">กำลังโหลด</span>
         <button class="icon-button" popovertarget="scene-info" title="ข้อมูลโมเดล" aria-label="ข้อมูลโมเดล">
@@ -78,7 +79,26 @@
           <progress id="load-progress" hidden></progress>
           <button id="reload" class="tool" hidden>ลองอีกครั้ง</button>
         </div>
+        <div class="navigation-dock">
+          <span id="walk-hint" class="glass" role="status" hidden></span>
+          <output id="walk-boost" class="glass" for="walk-speed" hidden></output>
+          <div id="walk-timebar" class="glass" hidden>
+            <input id="tour-seek" type="range" min="0" step="0.01" value="0" aria-label="เวลาในเส้นทาง">
+            <output id="walk-clock" for="tour-seek"></output>
+          </div>
         <div class="viewport-actions glass" role="group" aria-label="ตัวควบคุมมุมมอง">
+          <select id="walk-mode" aria-label="โหมดเดิน" disabled>
+            <option value="orbit" hidden disabled>Orbit</option>
+            <option value="free" selected>Free Walk</option>
+            <option value="real">Realistic Walk</option>
+            <option value="tour">Auto Tour</option>
+          </select>
+          <button type="button" class="tool" id="tour-play" hidden>▶ เล่น</button>
+          <div id="speed-control" role="group" aria-label="ปรับความเร็ว" hidden>
+            <button type="button" id="speed-down" aria-label="ลดความเร็ว" title="ลดความเร็ว (−)">−</button>
+            <select id="walk-speed" aria-label="ความเร็ว" title="เลือกความเร็ว · กด Shift ค้างเพื่อเร่ง 3 เท่า · กด 0 เพื่อกลับไป 1×"></select>
+            <button type="button" id="speed-up" aria-label="เพิ่มความเร็ว" title="เพิ่มความเร็ว (+)">+</button>
+          </div>
           <button id="reset" class="tool" disabled>
             <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg>
             มุมเริ่มต้น
@@ -91,6 +111,7 @@
             <svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="1.8"/><path d="m5 13 2-4 5-2 4 5 4 1m-8-6-2 7 6 3 1 5m-7-8-2 5-4 2"/></svg>
             เดิน
           </button>
+        </div>
         </div>
       </section>
 

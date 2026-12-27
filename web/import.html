@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/mark.svg"><title>เปิดโมเดล · Splat Studio</title>
+<style>
+body{margin:0;background:#f7f6f3;color:#21211f;font:15px system-ui;height:100dvh;display:flex;flex-direction:column}
+nav{background:#fff;display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap;padding:10px}
+a{color:inherit;text-decoration:none}button{font:inherit;cursor:pointer;padding:8px 14px;border-radius:10px;border:none;background:#eee}
+#pick{background:#d74414;color:white}#status{margin:auto;text-align:center;line-height:1.8}
+iframe{width:100%;flex:1;border:0}
+</style>
+<nav><a href="./">← ฉากของฉัน</a><button id="pick">เลือกไฟล์โมเดล</button><input hidden type="file" accept=".spz,.ply" id="file"><button id="flip" disabled>กลับหัวภาพ</button></nav>
+<p id="status" role="status">ลากไฟล์ Gaussian Splat (.spz หรือ .ply) มาวางที่นี่<br>เปิดในเบราว์เซอร์โดยไม่อัปโหลดไฟล์</p>
+<iframe title="ตัวดูโมเดล" id="viewer" allowfullscreen hidden></iframe>
+<script type="module" src="./import.js"></script>
+</html>

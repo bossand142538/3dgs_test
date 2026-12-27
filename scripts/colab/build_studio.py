@@ -22,6 +22,10 @@ INTRO = """# Splat Studio · NVIDIA
    ถ้าจะลองหลายโหมด ให้เลือก **เก็บวิดีโอไว้ทดลองซ้ำ** เมื่อเสร็จแล้วรันเซลล์อีกครั้งและเลือก **ไฟล์ใน runtime** เพื่อข้ามการโอนไฟล์เดิม
 3. เลือก **พรีวิว** เพื่อทดลองไม่เกิน 12 วินาที หรือ **สมดุล / ละเอียด** เพื่อใช้ทั้งคลิปหรือช่วงที่เลือก สำหรับ INSV ยาวให้เลือก **เส้นทาง X4** เพื่อแบ่งทั้งคลิปเป็นหลายฉาก แล้วกดสร้าง
 
+สำหรับเส้นทางที่เทรนครบ เลือก **เดินตลอดเส้นทาง** จากเมนูรายการช่วง ตัวดูเดียวกับ Local เริ่มใน **Free Walk** ใช้ WASD และลากเพื่อมองรอบตัว ปรับความเร็วด้วย − / + ได้ถึง 32× กด Shift ค้างเพื่อเร่งอีก 3 เท่า กด 0 เพื่อกลับไป 1×
+
+เลือก **Realistic Walk** เพื่อเดินตามพื้นและตรวจสิ่งกีดขวางโดยประมาณ หรือ **Auto Tour** เพื่อเดินตามกล้อง กด Space เพื่อหยุดหรือเล่นต่อ
+
 ผลลัพธ์อยู่ใน `My Drive / 3dgs_insta360 / 02 Output` กด **เปิดงานเดิม** เพื่อดูผลงานรวมถึงฉากในโฟลเดอร์เก่า หากงานขัดข้องให้เลือก **retry** แล้วรันซ้ำใน runtime เดิม เมื่อดูเสร็จให้เลือก **Runtime → Disconnect and delete runtime** เพื่อหยุดใช้หน่วยประมวลผล
 """
 
@@ -38,7 +42,7 @@ def _open_studio(package, expected, retry):
         if "studio_viewer" in sys.modules:
             sys.modules["studio_viewer"].stop()
         for name in ("studio_launcher", "studio_viewer", "large_view", "route_index", "processing_summary",
-                     "route_prepare", "large_job", "large_job_resources"):
+                     "route_prepare", "route_walk", "large_job", "large_job_resources"):
             sys.modules.pop(name, None)
         code = Path(tempfile.mkdtemp(prefix="studio-code-", dir="/content"))
         with zipfile.ZipFile(io.BytesIO(package)) as bundle:
@@ -67,7 +71,8 @@ def package(template):
         "prepare_masks.py", "publish.py", "train.py", "train_data.py",
         "route_prepare.py", "route_train.py", "route_finish.py", "route_index.py",
         "route_index.html", "route_background.py", "route_camera.py", "route_seed_export.py",
-        "route_collect.py", "build_bundle.py", "large_depth.py", "large_geometry.py",
+        "route_collect.py", "route_walk.py", "route_merge.mjs", "route_merge_cli.mjs",
+        "large_train_merge.py", "build_bundle.py", "large_depth.py", "large_geometry.py",
     )]
     files.extend(HERE / (name + ".py") for name in (
         "gpu_train_bench", "gpu_train_conv", "gpu_train_decode", "gpu_train_path", "gpu_train_runtime",

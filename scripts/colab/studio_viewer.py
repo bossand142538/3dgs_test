@@ -192,6 +192,8 @@ def _handler(root, sections, template):
         if (root / "report.json").is_file() and not (root / "report.json").is_symlink():
             choices.append(("index.html", "รายงานทุกช่วง"))
             files["preview.mp4"] = "video/mp4"
+            if len(sections) > 1 and (root / "geometry").is_dir():
+                choices.append(("walk.html", "เดินตลอดเส้นทาง"))
         shell = _navigation(choices, len(sections))
     else:
         files = _FILES
@@ -202,6 +204,10 @@ def _handler(root, sections, template):
 
     @lru_cache(maxsize=2)
     def render(path):
+        if path == "/walk.html":
+            from route_walk import inputs, viewer
+
+            return viewer(inputs(root), TEMPLATE)
         if path in pages:
             return _trusted_view(pages[path], template)
         if path == "/":
@@ -213,7 +219,7 @@ def _handler(root, sections, template):
             path = urlsplit(self.path).path
             if path in pages:
                 file = pages[path]
-            elif path == "/" or (path == "/index.html" and "preview.mp4" in files):
+            elif path == "/" or (path in ("/index.html", "/walk.html") and "preview.mp4" in files):
                 file = None
             elif path[1:] in files:
                 file = root / path[1:]

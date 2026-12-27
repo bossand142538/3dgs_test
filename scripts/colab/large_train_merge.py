@@ -357,7 +357,13 @@ def merge(work, models, out, join=False, verify_writes=False):
             raise ValueError(f"Empty Gaussian block {p}")
         ply_schema(v)
         sim = transform(row)
-        centers = core_camera_centers(work / row["path"], row["core_indices"], sim)
+        if "core_centers" in row:
+            xyz = np.asarray(row["core_centers"], dtype=float)
+            if xyz.shape != (len(row["core_indices"]), 3) or not len(xyz) or not np.isfinite(xyz).all():
+                raise ValueError("Invalid calibrated camera centers")
+            centers = to_world(xyz, sim)
+        else:
+            centers = core_camera_centers(work / row["path"], row["core_indices"], sim)
         groups[row["component"]].append(
             {"id": row["id"], "sim": sim, "centers": centers, "v": v}
         )

@@ -258,9 +258,13 @@ def main():
         help="Override the bundled or locally built viewer shell",
     )
     parser.add_argument("--partial", action="store_true")
+    parser.add_argument("--walk", action="store_true",
+                        help="Require matching overlap geometry and assemble a continuous route")
     parser.add_argument("--drive-url", action="append", default=[])
     parser.add_argument("routes", nargs="+", type=Path)
     args = parser.parse_args()
+    if args.partial and args.walk:
+        parser.error("A walk requires complete sections")
     if args.drive_url and len(args.drive_url) != len(args.routes):
         parser.error("Supply one --drive-url per route, or none")
     names = [_id(root.name) for root in args.routes]
@@ -283,6 +287,10 @@ def main():
                 template=template,
                 drive_url=args.drive_url[i] if args.drive_url else None,
             )
+            if args.walk:
+                from route_walk import assemble, inputs
+
+                put_json(args.output / name / "walk.json", assemble(inputs(root)))
             clips.append({"id": name, "report": report})
             print(
                 name,

@@ -4,6 +4,9 @@ import { presets, scenePreset, samplingBounds } from "./quality-modes.js";
 import { showNewJob, sizeText } from "./gallery.js";
 
 const el = id => document.getElementById(id);
+fetch("/api/walks").then(r=>r.json()).then(names=>{
+  el("walks").hidden = !names.length;
+}).catch(()=>{});
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 const create = el("create");
 let sourceType = "normal";

@@ -86,7 +86,7 @@ body:has(#embedded-scene) h1::before { content: none; }
 @media (max-width: 680px) {
   #route-links:not([hidden]) { margin-right: auto; font-size: 12px; gap: 3px }
   #route-links a { padding: 0 6px; min-width: 28px }
-  #route-links:not([hidden]) + h1 { display: none }
+  #route-links:not([hidden]) ~ h1, #routes:not([hidden]) ~ h1 { display: none }
   #route-links:not([hidden]) ~ #status { max-width: 40px; overflow: hidden }
 }
 
@@ -123,7 +123,37 @@ body.viewer-expanded { overflow: hidden; }
 .model-choice:hover, .tool:enabled:hover, #fullscreen:enabled:hover { background: #464645; }
 .model-choice[aria-pressed="true"] { background: white; color: #21211f; }
 .tool[aria-pressed="true"] { background: #b93d15; }
-.viewport-actions { position: absolute; bottom: var(--inset); left: 50%; transform: translateX(-50%); }
+.navigation-dock {
+  position: absolute; bottom: var(--inset); left: var(--inset); right: var(--inset);
+  pointer-events: none; display: flex; flex-direction: column; gap: 7px; align-items: center;
+}
+.navigation-dock > * { pointer-events: auto; }
+.viewport-actions { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+#walk-mode, #walk-speed, #routes {
+  font: 600 13px system-ui, sans-serif; min-height: 35px; padding: 4px 8px;
+  border-radius: 9px; border: 0; cursor: pointer; color: #21211f; background: #fff;
+}
+#speed-control {
+  display: flex; align-items: center; border-radius: 9px; background: #41413e;
+  color: white; font-variant-numeric: tabular-nums;
+}
+#walk-speed { color: white; background: transparent; color-scheme: dark; padding-inline: 4px; }
+#speed-control button { width: 32px; height: 35px; border-radius: 9px; font: 500 20px system-ui; }
+#speed-control button:enabled:hover { background: #ffffff24; }
+#speed-control button:disabled { opacity: .35; }
+#walk-boost { font-size: 13px; padding: 5px 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+#routes { border: 1px solid var(--border); max-width: 35vw; }
+#walk-hint { font-size: 13px; padding: 6px 12px; text-align: center; }
+#walk-timebar { display: flex; align-items: center; width: min(100%, 580px); gap: 12px; padding: 5px 13px; }
+#tour-seek { flex: 1; min-width: 0; }
+#walk-clock { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.views .route-stop { display: grid; align-content: center; justify-items: center; gap: 3px; background: #e8e6e1; }
+.route-stop[aria-pressed="true"] { background: #ffe7da; color: #9b340f; }
+.route-stop small { font-variant-numeric: tabular-nums; color: var(--muted); }
+@media (max-width: 640px) {
+  #walk-mode, #walk-speed { font-size: 12px; padding-inline: 4px; }
+  .viewport-actions { max-width: 320px; }
+}
 .viewport-actions .tool { min-height: 37px; }
 .notice {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: max-content;

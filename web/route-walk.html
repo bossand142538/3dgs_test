@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เดินตลอดเส้นทาง · Splat Studio</title>
+<style>body{font:16px system-ui;background:#f7f6f3;display:grid;min-height:90vh;place-items:center}a{color:white;background:#173e36;padding:14px 22px;border-radius:12px;text-decoration:none}</style>
+<a id="open" href="./viewer.html?route=">เปิดเส้นทางใน Splat Studio →</a>
+<script>
+const link=document.getElementById("open");
+const params=new URLSearchParams(location.search);
+link.href="./viewer.html?"+new URLSearchParams({route:params.get("route")||""});
+// A hot reload of a former route must not automatically launch a GPU session.
+if(performance.getEntriesByType("navigation")[0]?.type!=="reload")location.replace(link.href);
+</script>
+</html>
